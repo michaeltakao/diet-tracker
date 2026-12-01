@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
-import { aiQuotaResponse, generateWithRetry, jsonConfig, parseGeminiJson } from '@/lib/gemini';
+import { GEMINI_MODEL, aiQuotaResponse, generateWithRetry, jsonConfig, parseGeminiJson } from '@/lib/gemini';
 import { guardAiRoute, recordAiUsage } from '@/lib/api-guard';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { buildHealthContextPrompt } from '@/lib/medication-rules';
+import {
+  buildHealthContextPrompt,
+  ckdProteinCapG,
+  isFluidNeutral,
+  isProteinCapped,
+  parseWeightKg,
+} from '@/lib/medication-rules';
 
 const apiKey = process.env.GEMINI_API_KEY;
 
@@ -25,6 +31,8 @@ interface CoachRequest {
   streak: number;
   healthConditions?: string[];
   medications?: string[];
+  /** Latest logged body weight (kg); drives the CKD protein cap. */
+  weightKg?: number | null;
 }
 
 const SYSTEM_PROMPT = `You are a friendly, encouraging Japanese personal health coach inside a diet tracking app.
@@ -69,18 +77,24 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     const body = await request.json() as CoachRequest;
 
-    const healthCtx = buildHealthContextPrompt(
-      body.healthConditions ?? [],
-      body.medications ?? [],
-    );
+    const conditions = body.healthConditions ?? [];
+    const weightKg = parseWeightKg(body.weightKg);
+    const healthCtx = buildHealthContextPrompt(conditions, body.medications ?? [], weightKg);
+
+    // CKD: never show the (uncapped) protein goal next to intake — it invited
+    // "eat more protein" advice above the renal cap (route smoke, 2026-11-17).
+    const proteinCap = ckdProteinCapG(weightKg);
+    const proteinTarget = !isProteinCapped(conditions)
+      ? ` / ${body.proteinGoal}g`
+      : proteinCap != null ? `（腎臓病の上限目安: ${proteinCap}g）` : '';
 
     const userMessage = `
 ${healthCtx ? `【ユーザーの健康状態】\n${healthCtx}\n\n` : ''}【今日の栄養データ (${body.today})】
 - カロリー: ${body.todayCalories} / ${body.calorieGoal} kcal (${Math.round((body.todayCalories / body.calorieGoal) * 100)}%)
-- タンパク質: ${body.todayProtein}g / ${body.proteinGoal}g
+- タンパク質: ${body.todayProtein}g${proteinTarget}
 - 脂質: ${body.todayFat}g / ${body.fatGoal}g
-- 炭水化物: ${body.todayCarbs}g / ${body.carbsGoal}g
-- 水分: ${body.waterConsumed}ml / ${body.waterGoal}ml
+- 炭水化物: ${body.todayCarbs}g / ${body.carbsGoal}g${isFluidNeutral(conditions) ? '' : `
+- 水分: ${body.waterConsumed}ml / ${body.waterGoal}ml`}
 
 【今日のトレーニング】
 ${body.todayWorkouts.length === 0
@@ -100,7 +114,7 @@ ${body.recentWorkoutLog.length === 0
 
     const ai = new GoogleGenAI({ apiKey });
     const response = await generateWithRetry(ai, {
-      model: 'gemini-2.5-flash',
+      model: GEMINI_MODEL,
       config: jsonConfig(RESPONSE_SCHEMA),
       contents: [
         { role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + userMessage }] },

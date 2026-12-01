@@ -1,3 +1,5 @@
+import { medicationMatches } from '@/lib/ja-normalize';
+
 /**
  * Static rules for medication-food interactions and condition-specific
  * workout/nutrition warnings.
@@ -7,6 +9,70 @@
  */
 
 // ── Condition-specific rules ────────────────────────────────────────────────
+
+/**
+ * CKD fluid policy (2026-11-17, "neutral: follow doctor"). Fluid restriction is
+ * common in advanced CKD / dialysis and the app does not know the stage, so it
+ * must never push water intake up OR down — only defer to the treating doctor.
+ * Shown to users (workout + nutrition warnings) …
+ */
+export const CKD_FLUID_GUIDANCE =
+  '水分量は主治医の指示に従ってください（腎臓病の病期によっては水分制限が必要です）';
+/**
+ * Conditions under which the app stays fluid-neutral (no water push, no water
+ * scoring). Only CKD for now; 心臓病 (heart failure) is a known follow-up.
+ */
+export const FLUID_NEUTRAL_CONDITIONS: readonly string[] = ['腎臓病'];
+export function isFluidNeutral(healthConditions: readonly string[]): boolean {
+  return healthConditions.some(c => FLUID_NEUTRAL_CONDITIONS.includes(c));
+}
+/** … and injected into every AI prompt that carries the health context. */
+export const CKD_FLUID_PROMPT =
+  '■ 腎臓病のため、水分摂取を増やす・減らす提案はしないこと。水分に触れる場合は「主治医の指示に従う」とだけ述べること';
+
+/**
+ * CKD protein policy (2026-11-17). Single source for the renal protein cap —
+ * used by recommend's clamp, every AI prompt that carries the health context,
+ * and the weekly-report score. Conservative end of the 0.6–0.8 g/kg range.
+ */
+export const CKD_PROTEIN_G_PER_KG = 0.8;
+export function isProteinCapped(healthConditions: readonly string[]): boolean {
+  return healthConditions.includes('腎臓病');
+}
+/**
+ * Daily CKD protein cap in grams, or null when body weight is unknown.
+ * Floored (not rounded) so the stated cap never exceeds 0.8 g/kg
+ * (72 kg → 57 g, not 58 g).
+ */
+export function ckdProteinCapG(weightKg: number | null | undefined): number | null {
+  return weightKg != null && weightKg > 0 ? Math.floor(CKD_PROTEIN_G_PER_KG * weightKg) : null;
+}
+/**
+ * Apply condition-based caps to stored goals at read time (stored data is
+ * never rewritten). CKD with a known weight → protein = min(goal, cap);
+ * otherwise the goals are returned unchanged (same object).
+ */
+export function capGoalsForConditions<G extends { protein: number }>(
+  goals: G,
+  healthConditions: readonly string[],
+  weightKg: number | null | undefined,
+): G {
+  if (!isProteinCapped(healthConditions)) return goals;
+  const cap = ckdProteinCapG(weightKg);
+  if (cap == null || goals.protein <= cap) return goals;
+  return { ...goals, protein: cap };
+}
+/** Prompt line for the CKD protein cap (weight-specific when known). */
+export function ckdProteinPrompt(weightKg: number | null | undefined): string {
+  const cap = ckdProteinCapG(weightKg);
+  return cap != null
+    ? `■ 腎臓病のためタンパク質は1日 ${cap}g（${CKD_PROTEIN_G_PER_KG} g/kg）以下に抑えること。ユーザーの目標値がこれより高くても上限を優先し、上限を超える摂取を勧めないこと`
+    : `■ 腎臓病のためタンパク質は体重1kgあたり${CKD_PROTEIN_G_PER_KG}g以下に抑えること（具体量は主治医の指示に従う）。目標値より上限を優先すること`;
+}
+/** Validate a client-sent body weight: finite, 0 < w < 500 kg, else null. */
+export function parseWeightKg(x: unknown): number | null {
+  return typeof x === 'number' && Number.isFinite(x) && x > 0 && x < 500 ? x : null;
+}
 
 export interface ConditionRule {
   condition: string;
@@ -44,12 +110,13 @@ export const CONDITION_RULES: ConditionRule[] = [
     condition: '腎臓病',
     workoutWarnings: [
       '高強度運動後の横紋筋融解症（ミオグロビン尿）に注意。初期は低強度から開始',
-      '運動中・後の水分補給を徹底してください',
+      CKD_FLUID_GUIDANCE,
     ],
     nutritionWarnings: [
       'タンパク質摂取量を0.6〜0.8 g/kg/日以下に制限（CKD stage 3以上が目安）',
       'カリウム・リンの多い食品（果物・野菜・乳製品・ナッツ）は主治医の指示に従って制限',
       'プロテインサプリは必ず主治医に相談してから使用してください',
+      CKD_FLUID_GUIDANCE,
     ],
     proteinGuide: '0.6〜0.8 g/kg/日',
   },
@@ -257,17 +324,13 @@ export const MIN_PARTIAL_MED_CHARS = 3;
 
 /** Returns medication rules matching any of the user's medications. */
 export function getMedicationRules(medications: string[]): MedicationRule[] {
-  // Blank entries are ignored: '' is a substring of every keyword, so one
-  // empty medication used to match (and warn about) every rule.
-  const meds = medications.map(m => m.trim().toLowerCase()).filter(m => m.length > 0);
-  if (!meds.length) return [];
+  if (!medications.length) return [];
+  // Normalised (NFKC, kana-folded, separator-free) so 'わーふぁりん' or
+  // half-width 'ﾜｰﾌｧﾘﾝ' still triggers the warfarin rule. Blank entries are
+  // ignored, and 1–2 character entries never count as a partial name
+  // (ADR-008 P0-7): 'ン' would otherwise sit inside warfarin, insulin, ….
   return MEDICATION_RULES.filter(rule =>
-    rule.keywords.some(kw =>
-      meds.some(med =>
-        med.includes(kw.toLowerCase()) ||
-        (med.length >= MIN_PARTIAL_MED_CHARS && kw.toLowerCase().includes(med)),
-      ),
-    ),
+    medicationMatches(rule.keywords, medications, MIN_PARTIAL_MED_CHARS),
   );
 }
 
@@ -289,6 +352,7 @@ export function getNutritionWarnings(healthConditions: string[], medications: st
 export function buildHealthContextPrompt(
   healthConditions: string[],
   medications: string[],
+  weightKg: number | null = null,
 ): string {
   if (!healthConditions.length && !medications.length) return '';
   const parts: string[] = [];
@@ -304,5 +368,12 @@ export function buildHealthContextPrompt(
       }
     });
   }
+  // Every AI route (coach, weekly-report, suggest-workout, recommend) gets the
+  // fluid instruction from here; listing the condition by name alone let the
+  // model invent "drink more for kidney protection" (route smoke, 2026-11-17).
+  if (isFluidNeutral(healthConditions)) parts.push(CKD_FLUID_PROMPT);
+  // Same for protein: with only the condition name, coach and weekly-report
+  // pushed CKD users toward their uncapped goal (99g→105g at a 58g cap).
+  if (isProteinCapped(healthConditions)) parts.push(ckdProteinPrompt(weightKg));
   return parts.join('\n');
 }
