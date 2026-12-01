@@ -1,12 +1,21 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import {
-  AI_QUOTA_MESSAGE, aiQuotaResponse, isQuotaError, generateWithRetry, jsonConfig, parseGeminiJson,
+  GEMINI_MODEL, AI_QUOTA_MESSAGE, aiQuotaResponse, isQuotaError, generateWithRetry, jsonConfig, parseGeminiJson,
 } from '@/lib/gemini';
 import { guardAiRoute, recordAiUsage } from '@/lib/api-guard';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
-import { buildHealthContextPrompt } from '@/lib/medication-rules';
+import {
+  buildHealthContextPrompt,
+  CKD_FLUID_PROMPT,
+  ckdProteinCapG,
+  ckdProteinPrompt,
+  isFluidNeutral,
+  isProteinCapped,
+  parseWeightKg,
+} from '@/lib/medication-rules';
 import { runParallelAgents } from '@/lib/parallel-agents';
+import { computeWeekScore } from '@/lib/week-score';
 
 const apiKey = process.env.GEMINI_API_KEY;
 
@@ -36,6 +45,8 @@ interface WeeklyReportRequest {
   streak:           number;
   healthConditions?: string[];
   medications?:     string[];
+  /** Latest logged body weight (kg, any date); drives the CKD protein cap. */
+  weightKg?:        number | null;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -76,32 +87,56 @@ export async function POST(request: Request): Promise<NextResponse> {
     const calorieCompliance = Math.round((calorieCompliantDays / datadays.length) * 100);
     const waterGoalDays = datadays.filter(d => d.water >= body.waterGoal).length;
 
+    // CKD: fluid needs depend on stage (restriction is common), so the report
+    // neither scores nor comments on water — see CKD_FLUID_GUIDANCE.
+    const conditions   = body.healthConditions ?? [];
+    const fluidNeutral = isFluidNeutral(conditions);
+
+    // CKD: protein is capped at 0.8 g/kg. Prefer the latest logged weight,
+    // fall back to this week's entries; unknown → protein leaves the score.
+    const proteinCapped = isProteinCapped(conditions);
+    const weightKg = parseWeightKg(body.weightKg)
+      ?? parseWeightKg(body.weightEnd)
+      ?? parseWeightKg(body.weightStart);
+    const proteinCapG = proteinCapped ? ckdProteinCapG(weightKg) : null;
+
     // Week score (0–100)
-    const safeProteinGoal = Math.max(body.proteinGoal, 1);
-    const calScore = Math.min(calorieCompliance, 100) * 0.30;
-    const prtScore = Math.min((avgProtein / safeProteinGoal) * 100, 100) * 0.25;
-    const wktScore = Math.min((body.workoutDays / 4) * 100, 100) * 0.25;
-    const h2oScore = Math.min((waterGoalDays / datadays.length) * 100, 100) * 0.10;
-    const stkScore = Math.min((body.streak / 7) * 100, 100) * 0.10;
-    const weekScore = Math.round(calScore + prtScore + wktScore + h2oScore + stkScore);
+    const weekScore = computeWeekScore({
+      calorieCompliance,
+      avgProtein,
+      proteinGoal:   body.proteinGoal,
+      workoutDays:   body.workoutDays,
+      waterGoalDays,
+      loggedDays:    datadays.length,
+      streak:        body.streak,
+      fluidNeutral,
+      proteinCapped,
+      proteinCapG,
+    });
 
     const weightChange = body.weightStart != null && body.weightEnd != null
       ? +(body.weightEnd - body.weightStart).toFixed(1)
       : null;
 
-    const healthCtx = buildHealthContextPrompt(
-      body.healthConditions ?? [],
-      body.medications ?? [],
-    );
+    const healthCtx = buildHealthContextPrompt(conditions, body.medications ?? [], weightKg);
+
+    // CKD: show the cap instead of the (uncapped) goal, or nothing if unknown.
+    const proteinTarget = !proteinCapped
+      ? `（目標: ${body.proteinGoal}g）`
+      : proteinCapG != null ? `（腎臓病の上限目安: ${proteinCapG}g）` : '';
+    const constraints = [
+      ...(fluidNeutral ? [CKD_FLUID_PROMPT] : []),
+      ...(proteinCapped ? [ckdProteinPrompt(weightKg)] : []),
+    ];
 
     const healthSection = healthCtx ? `【ユーザーの健康状態】\n${healthCtx}\n\n` : '';
     const periodLine = `【対象期間】${body.startDate} ～ ${body.endDate}`;
     const nutritionSection = `■ 栄養摂取（データあり: ${datadays.length}/7日）
 - 平均カロリー: ${avgCalories} kcal（目標: ${body.calorieGoal} kcal、達成率: ${calorieCompliance}%）
-- 平均タンパク質: ${avgProtein}g（目標: ${body.proteinGoal}g）
+- 平均タンパク質: ${avgProtein}g${proteinTarget}
 - 平均脂質: ${avgFat}g（目標: ${body.fatGoal}g）
-- 平均炭水化物: ${avgCarbs}g（目標: ${body.carbsGoal}g）
-- 水分目標達成日: ${waterGoalDays}/${datadays.length}日
+- 平均炭水化物: ${avgCarbs}g（目標: ${body.carbsGoal}g）${fluidNeutral ? '' : `
+- 水分目標達成日: ${waterGoalDays}/${datadays.length}日`}
 ■ 日別カロリー
 ${nutrition7.map(d =>
   `${d.date}: ${d.mealCount > 0 ? `${d.calories}kcal (${d.mealCount}食)` : 'データなし'}`
@@ -122,7 +157,7 @@ ${weightChange != null
     const agentResults = await runParallelAgents(apiKey, [
       {
         id: 'nutrition',
-        systemPrompt: '日本語でのみ回答してください。あなたは栄養専門家です。以下のデータに基づき、今週の栄養摂取について2〜3文で具体的な数値を使って分析してください。マクロバランス、カロリー達成率、水分摂取に着目してください。分析のみを返してください。',
+        systemPrompt: `日本語でのみ回答してください。あなたは栄養専門家です。以下のデータに基づき、今週の栄養摂取について2〜3文で具体的な数値を使って分析してください。マクロバランス、カロリー達成率${fluidNeutral ? '' : '、水分摂取'}に着目してください。分析のみを返してください。`,
         userMessage: sharedContext,
       },
       {
@@ -149,6 +184,19 @@ ${weightChange != null
       return NextResponse.json({ error: AI_QUOTA_MESSAGE }, { status: 429 });
     }
 
+    // Surface specialist failures server-side (they no longer throw), and do
+    // not let the orchestrator write a report from placeholders alone.
+    const failed = agentResults.filter(r => r.error);
+    if (failed.length > 0) {
+      console.error('[WEEKLY_REPORT_SPECIALIST_ERROR]', failed.map(r => `${r.id}: ${r.error}`));
+    }
+    if (failed.length === agentResults.length) {
+      return NextResponse.json({ error: 'Weekly report failed. Please try again.' }, { status: 503 });
+    }
+
+    // A failed specialist comes back as text '' (with `error` set), so the
+    // fallbacks below use `||`, not `??`: an empty section must read as
+    // "no analysis" rather than invite the orchestrator to invent one.
     const resultMap = Object.fromEntries(agentResults.map(r => [r.id, r.text]));
 
     // Orchestrator: combine specialist outputs into final JSON
@@ -156,18 +204,18 @@ ${weightChange != null
     const orchestratorPrompt = `あなたは日本語の健康コーチです。以下の4人の専門家分析を統合して、週次レポートをJSON形式で作成してください。
 
 【栄養専門家の分析】
-${resultMap['nutrition'] ?? '（分析なし）'}
+${resultMap['nutrition'] || '（分析なし）'}
 
 【トレーニング専門家の分析】
-${resultMap['workout'] ?? '（分析なし）'}
+${resultMap['workout'] || '（分析なし）'}
 
 【行動変容専門家の分析】
-${resultMap['behavior'] ?? '（分析なし）'}
+${resultMap['behavior'] || '（分析なし）'}
 
 【目標設定専門家の提案】
-${resultMap['goal'] ?? '（提案なし）'}
+${resultMap['goal'] || '（提案なし）'}
 
-【週スコア】${weekScore}/100`;
+【週スコア】${weekScore}/100${constraints.length ? `\n\n【制約】\n${constraints.join('\n')}` : ''}`;
 
     // Orchestrator only gets the schema — the 4 parallel specialists above
     // stay free-prose (their text is intermediate input, never client-facing).
@@ -183,14 +231,17 @@ ${resultMap['goal'] ?? '（提案なし）'}
     };
 
     const orchestratorResponse = await generateWithRetry(ai, {
-      model: 'gemini-2.5-flash',
+      model: GEMINI_MODEL,
       config: jsonConfig(orchestratorSchema),
       contents: [{ role: 'user', parts: [{ text: orchestratorPrompt }] }],
     });
 
     // One user action = one quota unit, even though this route fans out to
-    // 4 parallel agents + 1 orchestrator internally.
-    await recordAiUsage(guard.userId, 'weekly-report', orchestratorResponse.usageMetadata?.totalTokenCount);
+    // 4 parallel agents + 1 orchestrator internally. Tokens, however, cover
+    // all 5 calls so `ai_usage` reflects what Gemini actually bills.
+    const specialistTokens = agentResults.reduce((sum, r) => sum + r.tokens, 0);
+    const orchestratorTokens = orchestratorResponse.usageMetadata?.totalTokenCount ?? 0;
+    await recordAiUsage(guard.userId, 'weekly-report', orchestratorTokens + specialistTokens);
 
     const parsed = parseGeminiJson<{
       summary:      string;

@@ -25,18 +25,19 @@ import {
   getConditionRules,
   getMedicationRules,
   buildHealthContextPrompt,
+  isFluidNeutral,
+  isProteinCapped,
+  CKD_FLUID_GUIDANCE,
+  CKD_PROTEIN_G_PER_KG,
+  ckdProteinCapG,
 } from '@/lib/medication-rules';
+import { normalizeJaText, medicationMatches } from '@/lib/ja-normalize';
 import {
   isMinor,
   isSenior,
   estimatedEnergyRequirement,
   SENIOR_PROTEIN_G_PER_KG,
 } from '@/lib/nutrition-standards';
-
-// ── Renal protein cap ───────────────────────────────────────────────────────
-
-/** CKD protein restriction (g/kg/day). Conservative end of the 0.6–0.8 range. */
-const CKD_PROTEIN_G_PER_KG = 0.8;
 
 /** Mandatory warning shown to every growth-phase (12–17) user. */
 export const MINOR_GROWTH_WARNING =
@@ -131,23 +132,46 @@ const FOOD_RULES: FoodRule[] = [
   },
 ];
 
+// ── Food-name matching ──────────────────────────────────────────────────────
+
+/**
+ * Spellings that kana normalisation cannot reach (kanji ↔ kana, okurigana,
+ * small-tsu). Used ONLY for matching; the prompt ban list in
+ * {@link buildSafetyReport} keeps the canonical terms so prompts are unchanged.
+ */
+export const TERM_VARIANTS: Readonly<Record<string, readonly string[]>> = {
+  '鶏むね':   ['鶏胸', 'むね肉'],
+  'ささみ':   ['笹身'],
+  '納豆':     ['なっとう'],
+  '青汁':     ['あおじる'],
+  'イワシ':   ['鰯'],
+  'アジ':     ['鯵'],
+  'エビ':     ['海老'],
+  'カツオ':   ['鰹'],
+  '梅干し':   ['梅干'],
+  '漬物':     ['漬け物'],
+  'ドーナツ': ['ドーナッツ'],
+  'グレープフルーツ': ['グレフル', 'grapefruit'],
+};
+
+/** Normalised match terms per rule (canonical terms + their variants). */
+const RULE_MATCH_TERMS: ReadonlyMap<FoodRule, readonly string[]> = new Map(
+  FOOD_RULES.map(rule => [
+    rule,
+    [...new Set(
+      rule.terms.flatMap(t => [t, ...(TERM_VARIANTS[t] ?? [])]).map(normalizeJaText),
+    )],
+  ]),
+);
+
 // ── Trigger matching ────────────────────────────────────────────────────────
 
-/** Bidirectional, case-insensitive medication match (mirrors getMedicationRules). */
-function userHasMedication(keywords: string[], medications: string[]): boolean {
-  return keywords.some(kw =>
-    medications.some(med =>
-      med.toLowerCase().includes(kw.toLowerCase()) ||
-      kw.toLowerCase().includes(med.toLowerCase()),
-    ),
-  );
-}
 
 function ruleApplies(rule: FoodRule, profile: UserHealthProfile): boolean {
   const conditions  = profile.healthConditions ?? [];
   const medications = profile.medications ?? [];
   return rule.trigger.kind === 'medication'
-    ? userHasMedication(rule.trigger.keywords, medications)
+    ? medicationMatches(rule.trigger.keywords, medications)
     : conditions.includes(rule.trigger.keywords[0]);
 }
 
@@ -171,9 +195,10 @@ export function screenFood(
   profile: UserHealthProfile,
 ): { allowed: boolean; notes: SafetyNote[] } {
   const notes: SafetyNote[] = [];
+  const normName = normalizeJaText(name);
   for (const rule of FOOD_RULES) {
     if (!ruleApplies(rule, profile)) continue;
-    if (rule.terms.some(term => name.includes(term))) {
+    if ((RULE_MATCH_TERMS.get(rule) ?? []).some(term => normName.includes(term))) {
       notes.push({
         severity: rule.severity,
         message:  rule.message,
@@ -184,6 +209,48 @@ export function screenFood(
   }
   const allowed = !notes.some(n => n.severity === 'contraindicated');
   return { allowed, notes };
+}
+
+/** Free-text suggestion as returned by /api/nutritionist. */
+export interface TextSuggestion {
+  title:  string;
+  detail: string;
+}
+
+/**
+ * Deterministic post-filter for free-text LLM suggestions (/api/nutritionist).
+ * Each suggestion's title + detail is run through `screenFood`; any
+ * contraindicated hit replaces that suggestion with a fixed placeholder, so
+ * the route's exactly-N contract holds and no contraindicated food name
+ * reaches the user. Caution-level matches (e.g. CKD + プロテイン) pass
+ * unchanged — this is not a check on quantity advice.
+ *
+ * Known limitation: substring matching cannot read negation, so
+ * 「納豆は控えましょう」 is also replaced — a false block, never a false pass.
+ *
+ * Returns
+ * -------
+ * suggestions : same length as the input
+ * blockedRefs : the rule refs that triggered each replacement (for logging)
+ */
+export function screenSuggestions(
+  suggestions: readonly TextSuggestion[],
+  profile: UserHealthProfile,
+): { suggestions: TextSuggestion[]; blockedRefs: string[] } {
+  const blockedRefs: string[] = [];
+  const out = suggestions.map((s) => {
+    const { allowed, notes } = screenFood(`${s.title} ${s.detail}`, profile);
+    if (allowed) return s;
+    const refs = [...new Set(
+      notes.filter(n => n.severity === 'contraindicated').map(n => n.ref),
+    )];
+    blockedRefs.push(...refs);
+    return {
+      title:  '提案を除外しました',
+      detail: `AIの提案に${refs.join('・')}との禁忌食品が含まれていたため表示しません`,
+    };
+  });
+  return { suggestions: out, blockedRefs };
 }
 
 /**
@@ -225,8 +292,8 @@ export function clampMacros(
     }
   }
 
-  if (conditions.includes('腎臓病') && weightKg && weightKg > 0) {
-    const cap = Math.round(CKD_PROTEIN_G_PER_KG * weightKg);
+  const cap = isProteinCapped(conditions) ? ckdProteinCapG(weightKg) : null;
+  if (cap != null) {
     if (macros.protein > cap) {
       capsApplied.push(`腎臓病: タンパク質上限 ${cap}g/日（${CKD_PROTEIN_G_PER_KG} g/kg）を適用`);
       macros = { ...macros, protein: cap };
@@ -239,7 +306,8 @@ export function clampMacros(
 /**
  * Build the deterministic safety context for a user: text to inject into the
  * LLM prompt, warnings that must always be present, and the absolute set of
- * contraindicated food terms (used both in the prompt and as the post-filter).
+ * contraindicated food terms (canonical spellings, used in the prompt; the
+ * post-filter in screenFood also matches their kana forms and TERM_VARIANTS).
  */
 export function buildSafetyReport(
   profile: UserHealthProfile,
@@ -257,22 +325,21 @@ export function buildSafetyReport(
     ...(isMinor(profile.age) ? [MINOR_GROWTH_WARNING] : []),
   ])];
 
-  // Absolute contraindicated terms that apply to this specific user.
+  // Absolute contraindicated terms that apply to this specific user. These are
+  // the canonical spellings only (they go into the prompt); the post-filter in
+  // screenFood additionally matches kana forms and TERM_VARIANTS.
   const contraindicatedTerms = [...new Set(
     FOOD_RULES
       .filter(rule => rule.severity === 'contraindicated' && ruleApplies(rule, profile))
       .flatMap(rule => rule.terms),
   )];
 
-  // Prompt injection: existing health context + explicit ban list + renal cap.
+  // Prompt injection: health context (incl. the CKD protein cap) + ban list.
   const parts: string[] = [];
-  const healthCtx = buildHealthContextPrompt(conditions, medications);
+  const healthCtx = buildHealthContextPrompt(conditions, medications, weightKg);
   if (healthCtx) parts.push(healthCtx);
   if (contraindicatedTerms.length) {
     parts.push(`■ 絶対に推薦してはいけない食品（禁忌）: ${contraindicatedTerms.join('、')}`);
-  }
-  if (conditions.includes('腎臓病') && weightKg && weightKg > 0) {
-    parts.push(`■ 腎臓病のためタンパク質は1日 ${Math.round(CKD_PROTEIN_G_PER_KG * weightKg)}g（${CKD_PROTEIN_G_PER_KG} g/kg）以下に抑えること`);
   }
   if (isMinor(profile.age)) {
     parts.push(
@@ -283,7 +350,10 @@ export function buildSafetyReport(
   if (isSenior(profile.age)) {
     // CKD (contraindication-grade cap) wins over the frailty protein floor —
     // omit the floor phrase entirely so the prompt never self-contradicts.
-    const proteinLine = conditions.includes('腎臓病')
+    // Same for fluids: CKD may need fluid restriction, so the "drink often"
+    // nudge is dropped and CKD_FLUID_PROMPT (via healthCtx) governs instead.
+    const fluidNeutral = isFluidNeutral(conditions);
+    const proteinLine = isProteinCapped(conditions)
       ? ''
       : weightKg && weightKg > 0
         ? `タンパク質は1日 ${Math.round(SENIOR_PROTEIN_G_PER_KG * weightKg)}g（${SENIOR_PROTEIN_G_PER_KG} g/kg）以上を目安にし、`
@@ -291,7 +361,7 @@ export function buildSafetyReport(
     parts.push(
       '■ 利用者は65歳以上です。フレイル・サルコペニア予防を最優先すること: ' +
       proteinLine +
-      'こまめな水分補給を毎回促し（加齢で喉の渇きを感じにくくなるため）、' +
+      (fluidNeutral ? '' : 'こまめな水分補給を毎回促し（加齢で喉の渇きを感じにくくなるため）、') +
       '噛みやすい・飲み込みやすい調理法（柔らかく煮る等）の選択肢も添えること',
     );
   }
@@ -311,6 +381,8 @@ export function filterRecommendation(
   raw: Recommendation,
   profile: UserHealthProfile,
   weightKg: number | null,
+  /** The user's current water goal (ml). For fluid-neutral users the AI may not move it. */
+  currentWaterGoal?: number,
 ): Recommendation {
   const safeFoods: RecommendedFood[] = [];
   const blockedMessages: string[] = [];
@@ -333,6 +405,13 @@ export function filterRecommendation(
     const clamped = clampMacros(adjustedMacros, profile, weightKg);
     adjustedMacros = clamped.macros;
     capsApplied = clamped.capsApplied;
+    // CKD: the response schema forces a water number, so pin it back to the
+    // user's own goal — the model must never propose a new fluid target.
+    if (isFluidNeutral(profile.healthConditions ?? []) && currentWaterGoal != null
+        && adjustedMacros.water !== currentWaterGoal) {
+      adjustedMacros = { ...adjustedMacros, water: currentWaterGoal };
+      capsApplied = [...capsApplied, `水分目標はAIでは変更しません（${CKD_FLUID_GUIDANCE}）`];
+    }
   }
 
   const report = buildSafetyReport(profile, weightKg);
