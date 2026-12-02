@@ -42,4 +42,29 @@ describe('buildRecommendPrompt', () => {
     const body = PROMPT_FIXTURES['control-unknown-labels'];
     expect(buildRecommendPrompt(body, '')).toContain('【安全制約（必ず遵守）】\n特記事項なし');
   });
+
+  // 029: kcal-only meals make the P/F/C sums a lower bound (ADR-011, PR #24).
+  it('macrosComplete=false: no per-macro remaining budget, kcal remaining kept', () => {
+    const base = PROMPT_FIXTURES['minor-no-weight'];
+    const p = buildRecommendPrompt({ ...base, macrosComplete: false }, '');
+    expect(p).toContain('- P・F・C: 一部の食事は未入力のため不明');
+    expect(p).toContain(`入力済みの食事のみ: タンパク質${base.todayProtein}g`);
+    expect(p).not.toMatch(/- (タンパク質|脂質|炭水化物): [^\n]*（残り/);
+    expect(p).toContain(`- 摂取済み: ${base.todayCalories}kcal（残り`);
+  });
+
+  it('macrosComplete=true is byte-identical to unset (goldens still apply)', () => {
+    for (const name of Object.keys(PROMPT_FIXTURES)) {
+      const body = PROMPT_FIXTURES[name];
+      expect(buildRecommendPrompt({ ...body, macrosComplete: true }, 'X'))
+        .toBe(buildRecommendPrompt(body, 'X'));
+    }
+  });
+
+  it('macrosComplete=false keeps the CKD fluid-neutral omission of water', () => {
+    const body = PROMPT_FIXTURES['senior-warfarin-ckd'];
+    const p = buildRecommendPrompt({ ...body, macrosComplete: false }, '');
+    expect(p).not.toMatch(/- 水分: /);
+    expect(p).toContain('- P・F・C: 一部の食事は未入力のため不明');
+  });
 });
