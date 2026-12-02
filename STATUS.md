@@ -28,12 +28,6 @@ decisions / Last verified (latest 2) — move older entries to the archive.
     definitions (S0–S5b, W1–W5).
   - Slides for the advisor: `~/大学院/研究室/research-plan-2026-10/`
     (`index.html`, `slides.pdf`, 14 pages, screenshots are synthetic data).
-- **2026-10-13 CI, security and housekeeping round — merged + deployed
-  (`main` `448aa58`):** PRs #14–#19: vitest now gates CI; `next` 16.2.6 →
-  16.3.8 (cleared 1 critical + 12 high audit findings); proxy matcher
-  excludes `/icon` and `/apple-icon`; gitleaks PR scan replaces a no-op
-  secret grep; stale PRs #3/#6/#7/#8 closed (branches kept). Full entry in
-  the archive.
 
 ## Next
 - **Six-month study, 10–30 family and acquaintances (plan 2026-10-14):**
@@ -202,16 +196,3 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   (no `goal_history` backfill; SUS day-14 counts from the signature date). NOT verified: any authed flow against real
   Supabase (the goal dual-write, the export consent filter, the 429 message
   as rendered in each client), 025 on prod, the queries on prod.
-- 2026-10-13: `main` (`448aa58`, deployed) — CI green: TypeScript / Build /
-  ESLint / Vitest (**596/596**, 50 files) / npm audit; `gitleaks` ran on
-  PR #19 (1 commit scanned, no leaks) and is skipped on push by design. Local
-  at `99e5c8b` on Next.js 16.3.8: `tsc --noEmit` exit 0, `npm run lint`
-  0 errors (3 pre-existing warnings), clean `npm run build` exit 0, vitest
-  596/596 on Node v26.0.0 and v22.23.3. Prod
-  (https://diet-tracker-two-blue.vercel.app, anonymous curl):
-  `/`, `/login`, `/manifest.webmanifest`, `/sw.js`, `/robots.txt` → 200;
-  `/icon`, `/apple-icon` → 200 `image/png` (byte-identical to the local
-  build, both opened and checked by eye at `99e5c8b`); `/dashboard` → 307
-  `/login?next=%2Fdashboard`; `dt-guest=1` on `/dashboard` → 307
-  `/onboarding`; anonymous POST `/api/recommend` → 403. NOT verified: any
-  authed flow, image optimization, a gitleaks finding failing CI.
