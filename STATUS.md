@@ -25,10 +25,6 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   `fix/study-p0` (`019d5bd`, PR #22) the same day; #21's `npm audit`
   check is green again. **Outbox run: still open** — the sign-in link now
   reaches localhost but was opened in another browser (PKCE); 0 rows.
-- **2026-11-12 ADR-008 P0 code complete** (`fix/study-p0`, draft PR #22):
-  P0-2…P0-13; `027` + `028` applied to prod, `026` held; `025` applied
-  2026-12-02 04:04 UTC, too early (Blockers).
-  Commit list + evidence: archive (11-17) and vault ADR-008 Progress.
 
 ## Next
 - **ADR-011 (`refactor/core-loop`)**: `/code-review high` done (`ef2b403`);
@@ -199,13 +195,3 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   pre-review `after/`: no change (meal 4 taps, weight 2, home 1,034 px,
   1 card above the meal list) — `core-loop-2026-11-17/after-review-fixes/`.
   NOT verified: 029 on any database, outbox with 029, Vercel preview.
-- 2026-11-13: `fix/study-p0` @ `019d5bd` (merge of `main` via
-  `feat/trial-data-notice` `559e8f5`) — lint 0 errors (3 warnings), vitest
-  **748/748** (66 files), study `next build` exit 0 (unsandboxed), `tsc` 0,
-  `npm audit --omit=dev` 0 vulnerabilities; `next` 16.4.1,
-  `eslint-config-next` 16.4.1, `sharp` 0.35.5, `fake-indexeddb` 6.2.8.
-  `feat/trial-data-notice`: vitest 612/612, same lint / tsc / build / audit;
-  PR #21 checks all pass (incl. `npm audit`). Prod `/` + `/login` 200 after
-  #23. Later: Supabase Redirect URLs + `http://localhost:3000/**` (4
-  entries, Site URL unchanged). NOT verified: outbox against Supabase,
-  PR #22's Vercel previews (pending at push time), 025/026.
