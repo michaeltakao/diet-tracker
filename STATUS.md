@@ -15,7 +15,8 @@ decisions / Last verified (latest 2) — move older entries to the archive.
     redirect and the `consent*` i18n keys. Consent is the signed paper form;
     `consented_at` is set by hand (`docs/trial/consent-roster.sql`).
   - Goals reach the server: `updateGoals` dual-writes `profiles.goal_*`;
-    `goal_history` (migration `025`, **not applied to prod**) keeps the
+    `goal_history` (migration `025`, **applied to prod 2026-12-02 04:04 UTC**,
+    see Blockers) keeps the
     starting purpose and goal weight. 025 also freezes `consented_at` for
     user-scope writes.
   - `/api/research/export` now exports only users with `consented_at` set
@@ -43,8 +44,9 @@ decisions / Last verified (latest 2) — move older entries to the archive.
      (https://ai.google.dev/gemini-api/terms, read 10-14). Decide paid tier /
      strip conditions and medications from prompts / AI off, then update
      section 6 of the consent form to match.
-  3. After approval to proceed: review + push + PR for this branch, apply
-     migration `025` to prod (ask first), public-login items 1–4 + 6 below.
+  3. After approval to proceed: review + push + PR for this branch
+     (migration `025` is already on prod, 2026-12-02), public-login items
+     1–4 + 6 below.
   4. [🔒user] Print the consent form, fill the contact lines, collect
      signatures, hand the guide only to signers, mark `consented_at`
      (`consent-roster.sql`), then disable new sign-ups in Supabase.
@@ -117,6 +119,19 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   TDEE-triggered goal adaptation.
 
 ## Blockers
+- **Prod in-app consent is broken until this PR is deployed** (2026-12-02).
+  Migration `025` was applied to prod at 04:04:02 UTC (version
+  `20261202040402`, file as on this branch at `d1ae58e`) before #21 was
+  live, against #22's Blocker. Prod `main` still sends unconsented signed-in
+  users to `/consent`, and `/api/consent` writes `consented_at` with the
+  user's client; 025's frozen column makes that write fail → 500, so a
+  signed-in user cannot get past `/consent`. Exposure: 2 profiles, both
+  unconsented, last sign-in 2026-07-22; public login is already blocked.
+  Kept on purpose (user's call, no further prod DDL); deploying #21 removes
+  `/consent` and ends it. Verified on prod right after the apply: table,
+  index, RLS, 2 policies, stamp trigger + function, `profiles` UPDATE
+  policy freezes `role` + `consented_at`; 0 `goal_history` rows, 0
+  consented profiles; security advisor: nothing for `goal_history`.
 - Authed E2E blocked on the [🔒user] public-login items 1–4 above.
 
 ## Key decisions
