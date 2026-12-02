@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
-import { GEMINI_MODEL, generateWithRetry, jsonConfig, parseGeminiJson } from '@/lib/gemini';
+import { GEMINI_MODEL, aiQuotaResponse, generateWithRetry, jsonConfig, parseGeminiJson } from '@/lib/gemini';
 import { guardAiRoute, recordAiUsage } from '@/lib/api-guard';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { buildSafetyReport, filterRecommendation } from '@/lib/recommend-safety';
@@ -65,6 +65,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   } catch (error) {
     // Generic message only — never echo raw model output or error internals.
     console.error('[RECOMMEND_API_ERROR]', error);
+    const quota = aiQuotaResponse(error);
+    if (quota) return quota;
     return NextResponse.json({ error: 'Recommendation failed. Please try again.' }, { status: 500 });
   }
 }
