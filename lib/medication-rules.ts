@@ -315,12 +315,23 @@ export function getConditionRules(healthConditions: string[]): ConditionRule[] {
   return CONDITION_RULES.filter(r => healthConditions.includes(r.condition));
 }
 
+/**
+ * Shortest entry accepted as a partial name (entry inside a keyword, e.g.
+ * 'ワーファ' → ワーファリン). Shorter entries over-matched: 'in' is inside
+ * insulin, warfarin and atorvastatin. Exact and longer names still match.
+ */
+export const MIN_PARTIAL_MED_CHARS = 3;
+
 /** Returns medication rules matching any of the user's medications. */
 export function getMedicationRules(medications: string[]): MedicationRule[] {
   if (!medications.length) return [];
   // Normalised (NFKC, kana-folded, separator-free) so 'わーふぁりん' or
-  // half-width 'ﾜｰﾌｧﾘﾝ' still triggers the warfarin rule.
-  return MEDICATION_RULES.filter(rule => medicationMatches(rule.keywords, medications));
+  // half-width 'ﾜｰﾌｧﾘﾝ' still triggers the warfarin rule. Blank entries are
+  // ignored, and 1–2 character entries never count as a partial name
+  // (ADR-008 P0-7): 'ン' would otherwise sit inside warfarin, insulin, ….
+  return MEDICATION_RULES.filter(rule =>
+    medicationMatches(rule.keywords, medications, MIN_PARTIAL_MED_CHARS),
+  );
 }
 
 /** All workout warnings for the user. */

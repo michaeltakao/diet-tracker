@@ -27,10 +27,15 @@ export function normalizeJaText(text: string): string {
  * normalise to '' are ignored — `kw.includes('')` would otherwise match
  * every rule.
  */
-export function medicationMatches(keywords: readonly string[], medications: readonly string[]): boolean {
+export function medicationMatches(
+  keywords: readonly string[],
+  medications: readonly string[],
+  /** Shortest entry that may match as a fragment of a longer keyword (0 = any). */
+  minPartialChars = 0,
+): boolean {
   const meds = medications.map(normalizeJaText).filter(m => m.length > 0);
   return keywords.some(raw => {
     const kw = normalizeJaText(raw);
-    return meds.some(med => med.includes(kw) || kw.includes(med));
+    return meds.some(med => med.includes(kw) || (med.length >= minPartialChars && kw.includes(med)));
   });
 }
