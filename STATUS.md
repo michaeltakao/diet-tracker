@@ -132,6 +132,10 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   already blocked. Kept on purpose (user's call, no further prod DDL);
   deploying #21 ends it. `026` replaces `025`'s policy and still waits for
   #21 to be live.
+  Verified on prod right after the apply: table, index, RLS, 2 policies,
+  stamp trigger + function, `profiles` UPDATE policy freezes `role` +
+  `consented_at`; 0 `goal_history` rows, 0 consented profiles; security
+  advisor: nothing for `goal_history`.
 - Authed E2E blocked on the [🔒user] public-login items 1–4 above.
 
 ## Key decisions
