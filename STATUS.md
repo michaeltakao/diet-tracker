@@ -21,7 +21,8 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   detail: vault ADR-008 Progress. Evidence:
   `~/大学院/研究室/app-analysis-2026-10/remeasure-2026-11-12/`.
   **11-12 later: `027` + `028` applied to prod (rows unchanged, no new
-  advisor finding). `025` + `026` held — see Blockers.** Also: W6 query +
+  advisor finding). `026` held — see Blockers. `025` applied to prod
+  2026-12-02 04:04 UTC (too early — see Blockers).** Also: W6 query +
   time-zone / sync-health rules decided, weekly
   `.github/workflows/freeze-check.yml`.
 - **2026-11-04 ADR-008 P0-9 / P0-10 / P0-11** (`fix/study-p0`): day 0, no
@@ -31,8 +32,9 @@ decisions / Last verified (latest 2) — move older entries to the archive.
 - **ADR-008 P0: all done in code** (P0-13 = draft only). Before merging
   #22: [🔒user] Vercel Production env `NEXT_PUBLIC_STUDY_BUILD=1` (else prod
   builds fail); signed-in outbox run (offline log → online → rows + one
-  `client_sync_health` row; open the link in the requesting Chrome); **apply `025`
-  → `026` right after #21 is live on production, not before**; then the
+  `client_sync_health` row; open the link in the requesting Chrome); **apply
+  `026` right after #21 is live on production, not before** (`025` is
+  already on prod since 2026-12-02); then the
   freeze setup in `docs/trial/freeze-check.md` (`study-v1` tag, `study`
   branch) and the analysis-plan freeze
   (`docs/trial/analysis-plan-freeze.md`; 2 of 4 open items decided 11-12). P/F/C optional + `029` only after
@@ -47,8 +49,8 @@ decisions / Last verified (latest 2) — move older entries to the archive.
      (https://ai.google.dev/gemini-api/terms, read 10-14). Decide paid tier /
      strip conditions and medications from prompts / AI off, then update
      section 6 of the consent form to match.
-  3. After approval to proceed: `/code-review` + merge PR #21, apply
-     migration `025` to prod (ask first), public-login items 1–4 + 6 below.
+  3. After approval to proceed: `/code-review` + merge PR #21 (migration
+     `025` is already on prod, 2026-12-02), public-login items 1–4 + 6 below.
   4. [🔒user] Print the consent form, fill the contact lines, collect
      signatures, hand the guide only to signers, mark `consented_at`
      (`consent-roster.sql`), then disable new sign-ups in Supabase.
@@ -119,11 +121,17 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   i18n; research ideas: adherence prediction, habit phenotyping, TDEE goals.
 
 ## Blockers
-- **Migration `025` must not reach prod before PR #21 is deployed**
-  (found 2026-11-12): `main`'s `/api/consent` writes `consented_at` with
-  the user's own client and `proxy.ts` sends unconsented users to
-  `/consent`; `025` freezes that column, so consent would return 500 and
-  nobody could enter the app. `026` replaces `025`'s policy, so it waits too.
+- **Prod in-app consent is broken until PR #21 is deployed** (2026-12-02).
+  This entry (found 2026-11-12) said `025` must not reach prod before #21
+  is deployed: `main`'s `/api/consent` writes `consented_at` with the
+  user's own client and `proxy.ts` sends unconsented users to `/consent`;
+  `025` freezes that column, so consent returns 500 and nobody can enter
+  the app. `025` was nevertheless applied on 2026-12-02 at 04:04:02 UTC
+  (version `20261202040402`), so this is now the live state. Exposure: 2
+  profiles, both unconsented, last sign-in 2026-07-22; public login is
+  already blocked. Kept on purpose (user's call, no further prod DDL);
+  deploying #21 ends it. `026` replaces `025`'s policy and still waits for
+  #21 to be live.
 - Authed E2E blocked on the [🔒user] public-login items 1–4 above.
 
 ## Key decisions
