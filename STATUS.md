@@ -25,25 +25,6 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   2 (via /add), meal 4, weight 2; today/next/slots on the first screen at
   390×844 and 360×740 — `core-loop-2026-11-27/`. Exception to "no new
   features": REDESIGN_PROPOSAL §10 (user decision 11-26).
-- **2026-11-17 ADR-011 core-loop cut** (`refactor/core-loop`, stacked on
-  `fix/study-p0` @ `dc99005`; vault ADR-011, proposed). Deleted instead of
-  hidden (supersedes ADR-008 P1): gamification, form checker, health logs
-  + doctor report, 6 Gemini features, `/plan`, steps/TDEE. Non-test LOC
-  35,721 → 20,202 (−43%), pages 16 → 10, API routes 21 → 13 (Gemini 9 → 3),
-  tables written 30 → 17, vitest 748 → 473. Meal log 8 → 4 taps, home cards
-  above the meal list 16 → 1 (`scripts/measure-core-loop.mjs`). Activity =
-  food/workout/weight; 2-step onboarding; FAB in BottomNav; P/F/C optional
-  via `029` (`macros_entered`). Critique + table:
-  `docs/reviews/RADICAL_CRITIQUE_2026-11.md`. Thesis re-scope (4 options,
-  recommends offline safety eval of the recommender):
-  `~/大学院/研究室/thesis-pivot-2026-11/thesis-pivot.md`.
-- **2026-11-13 security: Next 16.3.8 → 16.4.1 merged** (PR #23, `main`
-  `20c1275`; GHSA-2464-fhr4-w9xw, GHSA-673q-mjm6-r5xr, GHSA-p3m5-59mp-jv5r).
-  Production `/` and `/login` return 200 after the deploy. `main` merged
-  into `feat/trial-data-notice` (`559e8f5`, PR #21) and from there into
-  `fix/study-p0` (`019d5bd`, PR #22) the same day; #21's `npm audit`
-  check is green again. **Outbox run: still open** — the sign-in link now
-  reaches localhost but was opened in another browser (PKCE); 0 rows.
 ## Next
 - **UX P0 (`ux/p0-core-loop`)**: merges after #24 (stacked). [🔒user] check
   safe-area on an iPhone home-screen install. P1/P2 (weekly report, exercise
@@ -216,11 +197,3 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   console errors only `/research` 401 (as before). Photo low/high/failure
   checked with a stubbed `/api/analyze-food`. NOT verified: real device
   (safe-area), signed-in outbox with undo, Vercel preview.
-- 2026-11-17: `refactor/core-loop` @ `ef2b403` (after `/code-review high`:
-  10 findings, 9 fixed, 1 = documented gate for 029) — lint 0, `tsc` 0,
-  vitest **480/480** (43 files; legacy-key test fails on the unfixed code),
-  study `next build` exit 0 unsandboxed (one run first stopped on Next's
-  advisory notice for 16.4.1; the re-run passed). Core-loop probe vs the
-  pre-review `after/`: no change (meal 4 taps, weight 2, home 1,034 px,
-  1 card above the meal list) — `core-loop-2026-11-17/after-review-fixes/`.
-  NOT verified: 029 on any database, outbox with 029, Vercel preview.
