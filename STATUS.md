@@ -25,8 +25,6 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   2026-12-02 04:04 UTC (too early — see Blockers).** Also: W6 query +
   time-zone / sync-health rules decided, weekly
   `.github/workflows/freeze-check.yml`.
-- **2026-11-04 ADR-008 P0-9 / P0-10 / P0-11** (`fix/study-p0`): day 0, no
-  guest mode in the study build, build stamp. Full entry: archive (11-12).
 
 ## Next
 - **ADR-008 P0: all done in code** (P0-13 = draft only). Before merging
@@ -112,13 +110,9 @@ decisions / Last verified (latest 2) — move older entries to the archive.
 - **[auto] Dev-only `npm audit` highs**: 5 remain on `braces`
   (GHSA-vfj7-8cjw-p6xm) via `eslint-config-next`; no patched release yet.
   When one ships, update and restore the full-tree audit gate.
-- **[auto] Health-log follow-ups**: symptom↔meal correlation analysis; CSV
-  import for old symptom-memo-app data.
 - **[auto] Small fixes**: MealCard edit coerces empty fields to 0; favorites
   quick-add ignores the servings stepper; STEP-7 bulk-migration rows leave
   `servings`/`source` NULL (backfill or accept).
-- Backlog: recipes, micronutrient UI, weight SVG → recharts, AccountSection
-  i18n; research ideas: adherence prediction, habit phenotyping, TDEE goals.
 
 ## Blockers
 - **Prod in-app consent is broken until PR #21 is deployed** (2026-12-02).
@@ -202,11 +196,3 @@ decisions / Last verified (latest 2) — move older entries to the archive.
   #23. Later: Supabase Redirect URLs + `http://localhost:3000/**` (4
   entries, Site URL unchanged). NOT verified: outbox against Supabase,
   PR #22's Vercel previews (pending at push time), 025/026.
-- 2026-11-12 (later): `fix/study-p0` — lint 0 errors (3 warnings), `tsc` 0,
-  vitest **748/748**, study `next build` OK (unsandboxed). Prod Supabase:
-  `list_migrations` ends 024, 027, 028; rows before = after (profiles 2,
-  food 0, weight 1, workout 0); 8 `build_sha`/`study_build` columns;
-  security advisors: nothing on `client_sync_health`. W6 ran on prod
-  (with `created_at` standing in for `study_start_at`, which needs 026):
-  2 rows, 0 reports. Freeze script vs prod: exit 2 (no `study-v1` tag);
-  prod `/api/build-info` = 404 (ships with #22). `/sec` OK.

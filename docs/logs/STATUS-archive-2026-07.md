@@ -1238,3 +1238,26 @@ anyway since it was cheap alongside the lipid/HbA1c work).
   /api/generate-workout (200) + plan; /login Japanese. `/code-review medium`
   10 findings: 9 fixed, 1 partly (copy-yesterday). NOT verified: outbox
   against Supabase (needs sign-in + 028), migrations on prod, Vercel.
+
+## Moved from STATUS.md on 2026-12-02 (Now)
+
+- **2026-11-04 ADR-008 P0-9 / P0-10 / P0-11** (`fix/study-p0`): day 0, no
+  guest mode in the study build, build stamp. Full entry: archive (11-12).
+
+## Moved from STATUS.md on 2026-12-02 (Last verified state)
+
+- 2026-11-12 (later): `fix/study-p0` — lint 0 errors (3 warnings), `tsc` 0,
+  vitest **748/748**, study `next build` OK (unsandboxed). Prod Supabase:
+  `list_migrations` ends 024, 027, 028; rows before = after (profiles 2,
+  food 0, weight 1, workout 0); 8 `build_sha`/`study_build` columns;
+  security advisors: nothing on `client_sync_health`. W6 ran on prod
+  (with `created_at` standing in for `study_start_at`, which needs 026):
+  2 rows, 0 reports. Freeze script vs prod: exit 2 (no `study-v1` tag);
+  prod `/api/build-info` = 404 (ships with #22). `/sec` OK.
+
+## Moved from STATUS.md on 2026-12-02 (Next)
+
+- Backlog: recipes, micronutrient UI, weight SVG → recharts, AccountSection
+  i18n; research ideas: adherence prediction, habit phenotyping, TDEE goals.
+- **[auto] Health-log follow-ups**: symptom↔meal correlation analysis; CSV
+  import for old symptom-memo-app data.
