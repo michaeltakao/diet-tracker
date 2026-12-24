@@ -123,7 +123,7 @@ export default function RecommendationCard({ onLogged }: Props) {
               {batch.exclusions.map((e) => (
                 <li key={`${e.kind}:${e.label}:${e.source}`} className="text-xs text-muted leading-relaxed flex gap-1.5">
                   <ShieldCheck size={13} className="shrink-0 mt-0.5 text-success" aria-hidden="true" />
-                  <span>「{e.label}」（{e.source}）により<b className="text-fg">{e.removedName}</b>などを外しました。
+                  <span>「{e.label}」（{e.source}）により<b className="text-fg">{e.removedName}</b>{e.removedCount > 1 ? 'など' : ''}を外しました。
                     {e.alternativeName ? <>代わりの候補：<b className="text-fg">{e.alternativeName}</b></> : '代わりの候補はありません。'}</span>
                 </li>
               ))}

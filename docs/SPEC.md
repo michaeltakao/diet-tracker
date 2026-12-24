@@ -51,17 +51,18 @@
 
 `/auth/callback` はログイン後のコード交換用で、画面ではない。
 
-## 4. AI 機能(3 種)
+## 4. AI 機能(2 種)
 
-すべて `gemini-2.5-flash`、JSON の構造化出力。一時的な失敗(429・5xx)は最大 3 回まで再試行する(`lib/gemini.ts`)。
+すべて `gemini-3.5-flash-lite`(固定)、JSON の構造化出力。一時的な失敗(429・5xx)は最大 3 回まで再試行する(`lib/gemini.ts`)。
 
 | ルート | 内容 | 呼び出し元 | 持病・服薬を送るか |
 |---|---|---|---|
 | `/api/analyze-food` | 料理の写真 → 料理名と kcal・PFC | `/add`(写真) | いいえ |
 | `/api/analyze-label` | 栄養成分表示の写真 → 数値 | `/add`(成分表示) | いいえ |
-| `/api/recommend` | 食事・運動のおすすめ(安全レイヤーを通す)— **研究の対象** | ダッシュボード(ログイン時) | **はい**(健康プロフィール全体) |
 
-削除(ADR-011): `/api/nutritionist`、`/api/coach`、`/api/generate-workout`、`/api/suggest-workout`、`/api/habit-report`、`/api/weekly-report`、`/api/tdee/*`。
+**おすすめは AI を使わない**(2026-12-25)。`lib/candidates.ts` の固定の一覧から `lib/recommend-rules.ts` が規則で選ぶ。端末の中で計算し、持病・服薬・指示は外部の AI に送らない。
+
+削除(ADR-011 と 2026-12-25): `/api/recommend`、`/api/nutritionist`、`/api/coach`、`/api/generate-workout`、`/api/suggest-workout`、`/api/habit-report`、`/api/weekly-report`、`/api/tdee/*`。
 
 `/api/product-lookup` は AI ではなく、Open Food Facts へのバーコード照会(`lib/off.ts`)。
 
@@ -71,7 +72,6 @@
 |---|---|---|
 | analyze-food | 10 回 / 分 | 100 |
 | analyze-label | 10 回 / 分 | 50 |
-| recommend | 10 回 / 分 | 100 |
 | product-lookup | 30 回 / 分 | 300 |
 
 - 全ルート合計で 1 人 1 日 400 回まで。1 日の上限はログイン利用者だけに適用され、`ai_usage` テーブルで数える。上限の確認に失敗したとき(DB 障害)は 503 で止める。
@@ -85,11 +85,12 @@
 
 - 持病の規則 9 件: 糖尿病、高血圧、腎臓病、心臓病、骨粗鬆症、甲状腺疾患、高脂血症、痛風、貧血。それぞれに運動と栄養の注意。
 - 薬の規則 10 件: ワーファリン、スタチン系、メトホルミン、インスリン、レボチロキシン、降圧薬、利尿薬、ビスホスホネート、NSAIDs、テトラサイクリン系。避ける食品と服用時刻の注意。
-- `/api/recommend` では二重にかける。`buildSafetyReport` が規則をプロンプトに入れ、`filterRecommendation` が返ってきた提案を調べ直して、禁忌の食品を取り除く。`clampMacros` が栄養目標の調整幅を制限する(例: 腎臓病のたんぱく質は 0.8 g/kg/日 まで)。
+- 避ける食品・運動は、本人が「医師・薬剤師の指示」に登録したもの(`lib/constraints.ts`)と食事制限の設定だけで決まる。一致した候補は必ず外し、代わりを 1 つ示す。**薬名・持病からは制限を作らない**(「医師・薬剤師に確認してください」という案内と、候補の順位を下げるだけ)。指示を読み込めない端末では、おすすめを出さない。
+- 一覧にない食品・運動(自由入力)は、名前が一致したときに知らせるだけで、記録は止めない。
 - 12〜17 歳には「成長期のためカロリー制限は推奨されません」を必ず付ける。
 - 初期設定のカロリー目標は食事摂取基準 2025 から計算し、赤字(減量用の制限)は付けない(`app/onboarding/page.tsx`、`lib/nutrition-standards.ts`)。
 - 血圧・血糖・症状は記録と表示だけで、判定しない(`app/vitals/page.tsx`、`app/symptoms/page.tsx`)。
-- 規則は一般的な薬理・診療ガイドラインに基づくとコードに書かれているが、医療の専門家による確認は受けていない。安全レイヤーが二重にかかるのは `/api/recommend` で、ほかの AI ルートは規則をプロンプトに入れるだけか、入れていない。ルートごとの詳細は **未確認**。
+- 規則は一般的な薬理・診療ガイドラインに基づくとコードに書かれているが、医療の専門家による確認は受けていない。写真の読み取り(AI)には規則も持病・服薬も渡していない。
 
 ## 6. サーバーに保存されるデータ
 
@@ -105,6 +106,7 @@
 | `water_logs` | 水分 | `lib/data/water.ts` |
 | `favorite_foods`、`meal_templates` | お気に入り、食事テンプレート | `lib/data/favorites.ts`、`meal-templates.ts` |
 | `recommendation_feedback` | おすすめへの反応 | `lib/data/recommendation-feedback.ts` |
+| `user_instructions`、`workout_menus`、`workout_goals`、`rec_events`、`participant_codes`(migration 031〜034、**本番未適用**) | 避ける食品・運動の指示、運動メニュー、週の目標(履歴)、おすすめの表示・採用・実行、研究用の参加者番号 | `lib/data/`、`lib/participant-codes.ts` |
 | `personal_records` | 端末に残っていた自己ベストの一括移行のみ | `lib/migrate.ts` |
 | `ai_usage`、`sus_responses`、`beta_feedback`、`push_subscriptions`、`push_send_log`、`researcher_access_log`、`client_sync_health` | サーバー側・調査用 | 各 API ルート、`lib/data/outbox.ts` |
 
@@ -112,7 +114,7 @@
 
 サーバーに保存されないもの: 写真(Gemini に送るだけ)、初期設定の完了記録、運動の開始設定(場所・器具)、経験レベル、連続日数、利用イベント(`lib/telemetry.ts` は端末内のみ)。
 
-削除: 設定の「アカウントとすべてのデータを削除」→ `/api/participant/self-delete`。`profiles` の行を消すと、ほかのテーブルは外部キーの CASCADE で消える。認証アカウントの削除(`auth.admin.deleteUser`)の経路は本番で未検証(`STATUS.md`)。
+削除: 設定の「アカウントとすべてのデータを削除」→ `/api/participant/self-delete`。`profiles` の行を消すと、ほかのテーブルは外部キーの CASCADE で消える(`beta_feedback` だけは先に消す)。「すべての記録を削除」はアカウントと同意の印を残す(`lib/user-tables.ts`)。認証アカウントの削除(`auth.admin.deleteUser`)の経路は本番で未検証(`STATUS.md`)。
 
 ## 7. 調査のための仕組み
 

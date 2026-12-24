@@ -19,7 +19,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 const BENEFITS = [
   { icon: Cloud,       text: '複数デバイスでデータ同期' },
-  { icon: Brain,       text: 'AI提案がDBの全履歴を参照して精度向上' },
+  { icon: Brain,       text: '登録した指示とメニューも引き継ぎ' },
   { icon: RefreshCw,   text: 'ブラウザ削除してもデータが消えない' },
 ];
 

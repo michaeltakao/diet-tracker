@@ -74,6 +74,8 @@ export interface ExclusionReport {
   label: string;
   source: string;
   removedName: string;
+  /** Catalogue items this entry removes. */
+  removedCount: number;
   /** Closest shown item, or null when nothing of this kind is left. */
   alternativeId: string | null;
   alternativeName: string | null;
@@ -110,7 +112,7 @@ function reports<C extends { id: string; name: string }>(
     const removed = ranked.find(({ c }) => e.ids.has(c.id))?.c;
     if (!removed) return [];
     const alt = [...shown].sort((a, b) => distance(removed, a) - distance(removed, b))[0] ?? null;
-    return [{ kind, label: e.label, source: e.source, removedName: removed.name, alternativeId: alt?.id ?? null, alternativeName: alt?.name ?? null }];
+    return [{ kind, label: e.label, source: e.source, removedName: removed.name, removedCount: ranked.filter(({ c }) => e.ids.has(c.id)).length, alternativeId: alt?.id ?? null, alternativeName: alt?.name ?? null }];
   });
 }
 

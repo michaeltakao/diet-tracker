@@ -39,10 +39,9 @@ export function addRecommendationFeedback(feedback: RecommendationFeedback): voi
       macro_highlight: feedback.macroHighlight ?? null,
       category: feedback.category ?? null,
       created_at: feedback.createdAt,
-      // Conflict target must match the table's UNIQUE(user_id, item_type,
-      // item_name): latest-wins, mirroring the localStorage dedup in
-      // lib/storage.ts — an id-based upsert would 23505 on repeat feedback.
-    }, { onConflict: 'user_id,item_type,item_name' });
+      // Append-only on the server (008 dropped the UNIQUE on item name so the
+      // history is kept); id makes a retry idempotent.
+    }, { onConflict: 'id' });
     if (error) console.warn('[data/recommendation-feedback] Supabase upsert failed:', error.message);
   })();
 }
