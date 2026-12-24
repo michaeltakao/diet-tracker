@@ -48,7 +48,7 @@ import { buildStamp, writeStamped, type BuildStamp } from '@/lib/build-stamp';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase';
 import type { TablesInsert } from '@/lib/database.types';
 
-export type OutboxTable = 'food_logs' | 'weight_logs' | 'workout_logs';
+export type OutboxTable = 'food_logs' | 'weight_logs' | 'workout_logs' | 'rec_events';
 
 /** Row payload as sent to PostgREST (without user_id / build stamp). */
 export type OutboxRow = Record<string, unknown> & { id: string; logged_date: string; logged_at?: string | null };
@@ -248,6 +248,16 @@ export function isPermanentError(error: { code?: string | null } | null | undefi
   return /^(22|23)/.test(code) || code === '42501' || /^PGRST[12]\d\d$/.test(code);
 }
 
+/**
+ * The table does not exist yet (client deployed before its migration). For
+ * rec_events this must not stop the queue: the meals and workouts behind it
+ * are the study's outcome data. The item stays queued.
+ */
+function isMissingTable(item: OutboxItem, error: { code?: string | null } | Error): boolean {
+  const code = 'code' in error ? error.code : null;
+  return item.op.table === 'rec_events' && (code === 'PGRST205' || code === '42P01');
+}
+
 async function sendItem(ctx: WriteContext, item: OutboxItem): Promise<SendResult> {
   const { op, stamp } = item;
   try {
@@ -350,6 +360,7 @@ async function flushOnce(given?: WriteContext): Promise<FlushResult> {
     if (!ctx) return { sent: 0, remaining: (await listQueued()).length };
     const items = await listQueued(ctx.userId);
     let sent = 0;
+    let skipped = 0;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       // Replaced by a newer write since the list was read: that newer item
@@ -369,12 +380,16 @@ async function flushOnce(given?: WriteContext): Promise<FlushResult> {
         await bumpCounters({ dropped: 1 });
         continue;
       }
+      if (isMissingTable(item, res.error)) {
+        skipped++;
+        continue;
+      }
       console.warn('[outbox] send failed, kept for retry:', item.op.table, msg);
       await markAttempt(item.seq!, msg);
       await bumpCounters({ failed: 1 });
-      return { sent, remaining: items.length - i };
+      return { sent, remaining: items.length - i + skipped };
     }
-    return { sent, remaining: 0 };
+    return { sent, remaining: skipped };
   } catch (e) {
     console.warn('[outbox] flush error:', e);
     return { sent: 0, remaining: -1 };
@@ -476,6 +491,20 @@ export async function reportHealth(): Promise<boolean> {
   } catch (e) {
     console.warn('[outbox] health report error:', e);
     return false;
+  }
+}
+
+/** Drop every queued write on this device (account or data deletion). Never throws. */
+export async function clearOutbox(): Promise<void> {
+  try {
+    if (!idb()) return;
+    const db = await openDb();
+    const tx = db.transaction([ITEMS, META], 'readwrite');
+    tx.objectStore(ITEMS).clear();
+    tx.objectStore(META).clear();
+    await txDone(tx);
+  } catch (e) {
+    console.warn('[outbox] clear failed:', e);
   }
 }
 

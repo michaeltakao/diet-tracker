@@ -6,6 +6,14 @@ Keep this file under 200 lines: Now (latest 3) / Next / Blockers / Key
 decisions / Last verified (latest 2) — move older entries to the archive.
 
 ## Now
+- **2026-12-25 trial build (`feat/mvp-complete`, local commits only, on
+  `feat/constrained-recommender`).** Registered instructions exclude
+  catalogue items (rule-based, no Gemini; `/api/recommend` deleted), workout
+  menus + weekly goal, `rec_events` log + `docs/trial/trial-metrics.sql`,
+  consent waiting screen, pseudonymised export, data / account deletion,
+  `ai_usage` locked. Migrations `031`-`035` **not applied anywhere**. Release:
+  `docs/trial/release-runbook.md`. Exception to ADR-011: draft
+  `docs/decisions/ADR-012-draft-trial-features.md`.
 - **2026-11-27 merged to `main`: #26 (Next 16.4.6, `17f7fe6`) then #25
   (Gemini pin → `gemini-3.5-flash-lite`, `06dc32b`).** Production deploy
   created **2026-11-26T22:03Z (11-27 07:03 JST)**, status success; prod

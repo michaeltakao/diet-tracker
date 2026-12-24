@@ -32,6 +32,8 @@
 import { NextResponse } from 'next/server';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServerSupabase, getServerUser } from '@/lib/supabase-server';
+import { getConsentStatus } from '@/lib/consent';
+import { STUDY_BUILD } from '@/lib/study-build';
 import { DAILY_QUOTAS, GLOBAL_DAILY_QUOTA, type AiRouteName } from '@/lib/rate-limit';
 
 /** Milliseconds offset of Asia/Tokyo from UTC (no DST). */
@@ -178,6 +180,10 @@ export async function guardAiRoute(
         ),
       };
     }
+  }
+
+  if (STUDY_BUILD && user?.id && (await getConsentStatus(user.id)) !== 'consented') {
+    return { blocked: NextResponse.json({ error: 'Study consent has not been confirmed.' }, { status: 403 }) };
   }
 
   if (user?.id) {

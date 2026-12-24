@@ -22,3 +22,7 @@ export * from './health-profile';
 export * from './recommendation-feedback';
 export * from './favorites';
 export * from './meal-templates';
+export * from './instructions';
+export * from './workout-plan';
+export * from './recommendations';
+export * from './account-sync';

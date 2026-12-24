@@ -11,6 +11,12 @@ import CalorieContextBar from '@/components/CalorieContextBar';
 import FeedbackButton from '@/components/FeedbackButton';
 import { StorageErrorNotice } from '@/components/StorageErrorNotice';
 import { OutboxSync } from '@/components/OutboxSync';
+import { ConsentPending } from '@/components/ConsentPending';
+import { SignInReload } from '@/components/SignInReload';
+import { getConsentStatus } from '@/lib/consent';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { getServerUser } from '@/lib/supabase-server';
+import { STUDY_BUILD } from '@/lib/study-build';
 
 // Duolingo-style rounded type (design phase 2). Nunito is a variable font:
 // loading the variable axis covers every weight 400–900 in one file
@@ -75,7 +81,28 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Study build: a signed-in user without confirmed consent gets the waiting
+ * screen instead of the app, and none of the data providers are mounted.
+ * Anonymous visitors pass (proxy.ts sends them to /login).
+ */
+async function consentGate(): Promise<{ screen: React.ReactNode | null; anonymous: boolean }> {
+  if (!STUDY_BUILD || !isSupabaseConfigured()) return { screen: null, anonymous: false };
+  const user = await getServerUser();
+  if (!user) return { screen: null, anonymous: true };
+  const status = await getConsentStatus(user.id);
+  return { screen: status === 'consented' ? null : <ConsentPending failed={status === 'error'} />, anonymous: false };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const gate = await consentGate();
+  if (gate.screen) {
+    return (
+      <html lang="ja" className={`${nunito.variable} ${mplusRounded.variable}`}>
+        <body className="bg-[var(--background)] min-h-screen">{gate.screen}</body>
+      </html>
+    );
+  }
   return (
     <html lang="ja" className={`${nunito.variable} ${mplusRounded.variable}`}>
       <body className="bg-[var(--background)] min-h-screen">
@@ -107,7 +134,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </LanguageProvider>
         </ProfileProvider>
         <PwaRegister />
-        <OutboxSync />
+        {gate.anonymous ? <SignInReload /> : <OutboxSync />}
         <TextScaleInit />
       </body>
     </html>

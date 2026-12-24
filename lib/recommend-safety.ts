@@ -31,6 +31,7 @@ import {
   CKD_PROTEIN_G_PER_KG,
   ckdProteinCapG,
 } from '@/lib/medication-rules';
+import { ASSERTIVE_WORDING, MEDICAL_NOTICE_JA } from '@/lib/medical-notice';
 import { normalizeJaText, medicationMatches } from '@/lib/ja-normalize';
 import {
   isMinor,
@@ -66,69 +67,69 @@ const FOOD_RULES: FoodRule[] = [
     trigger: { kind: 'medication', keywords: ['ワーファリン', 'ワルファリン', 'warfarin'], ref: 'ワーファリン' },
     terms: ['納豆', 'クロレラ', '青汁'],
     severity: 'contraindicated',
-    message: 'ワーファリン服用中は大量のビタミンKが薬効を大幅に低下させるため禁忌です',
+    message: 'ワーファリンを服用中の方は、納豆・クロレラ・青汁について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'medication', keywords: ['スタチン', 'atorvastatin', 'rosuvastatin', 'クレストール', 'リピトール', 'リバロ', 'メバロチン'], ref: 'スタチン系' },
     terms: ['グレープフルーツ'],
     severity: 'contraindicated',
-    message: 'スタチン服用中はグレープフルーツが薬物代謝を阻害し筋障害（ミオパチー）リスクを高めるため避けてください',
+    message: 'スタチン系の薬を服用中の方は、グレープフルーツについて医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'medication', keywords: ['アムロジピン', 'カルシウム拮抗薬', 'Ca拮抗薬', 'ニフェジピン'], ref: 'Ca拮抗薬' },
     terms: ['グレープフルーツ'],
     severity: 'contraindicated',
-    message: 'Ca拮抗薬服用中はグレープフルーツが血中濃度を上げるため避けてください',
+    message: 'Ca拮抗薬を服用中の方は、グレープフルーツについて医師・薬剤師に確認してください',
   },
   // ── Medication: timing/quantity cautions ──
   {
     trigger: { kind: 'medication', keywords: ['テトラサイクリン', 'ドキシサイクリン', 'ミノサイクリン'], ref: 'テトラサイクリン系' },
     terms: ['牛乳', 'ヨーグルト', 'チーズ'],
     severity: 'caution',
-    message: 'テトラサイクリン系は乳製品のカルシウムで吸収が低下します。服用の前後2時間は避けてください',
+    message: 'テトラサイクリン系の薬を服用中の方は、乳製品をとる時間について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'medication', keywords: ['ビスホスホネート', 'アレンドロン', 'リセドロン', 'ボナロン', 'フォサマック', 'アクトネル'], ref: 'ビスホスホネート' },
     terms: ['牛乳', 'カルシウム', 'ジュース'],
     severity: 'caution',
-    message: 'ビスホスホネートは乳製品・カルシウムと同時摂取で吸収がほぼゼロになります。起床時に水で服用してください',
+    message: 'ビスホスホネートを服用中の方は、薬を飲む前後の乳製品・カルシウム・ジュースについて医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'medication', keywords: ['レボチロキシン', 'チラーヂン', 'チロナミン'], ref: 'レボチロキシン' },
     terms: ['コーヒー', '牛乳', '大豆', '豆乳', 'プロテイン'],
     severity: 'caution',
-    message: 'レボチロキシン服用後1時間以内のコーヒー・乳製品・大豆・プロテインは吸収を妨げます',
+    message: 'レボチロキシンを服用中の方は、コーヒー・乳製品・大豆・プロテインをとる時間について医師・薬剤師に確認してください',
   },
   // ── Condition cautions ──
   {
     trigger: { kind: 'condition', keywords: ['腎臓病'], ref: '腎臓病' },
     terms: ['プロテイン', 'ささみ', '鶏むね', 'プロテインバー'],
     severity: 'caution',
-    message: '腎臓病ではタンパク質過多が腎臓の負担になります。高タンパク食品・サプリは主治医の指示量を守ってください',
+    message: '腎臓病のある方は、高タンパクの食品・サプリの量について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'condition', keywords: ['痛風'], ref: '痛風' },
     terms: ['レバー', 'イワシ', 'アジ', 'エビ', 'ビール', '白子', 'あん肝', 'カツオ'],
     severity: 'caution',
-    message: '痛風ではプリン体の多い食品が尿酸値を上げます。摂取量に注意してください',
+    message: '痛風のある方は、プリン体の多い食品の量について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'condition', keywords: ['高血圧'], ref: '高血圧' },
     terms: ['ラーメン', 'カップ麺', '漬物', '梅干し', 'ハム', 'ベーコン', 'ウインナー'],
     severity: 'caution',
-    message: '高血圧では塩分過多に注意してください（1日6g未満が目標）',
+    message: '高血圧のある方は、塩分の多い食品の量について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'condition', keywords: ['心臓病'], ref: '心臓病' },
     terms: ['ラーメン', 'カップ麺', '漬物', 'ハム', 'ベーコン'],
     severity: 'caution',
-    message: '心臓病では塩分・飽和脂肪酸の過多に注意してください',
+    message: '心臓病のある方は、塩分・脂質の多い食品の量について医師・薬剤師に確認してください',
   },
   {
     trigger: { kind: 'condition', keywords: ['糖尿病'], ref: '糖尿病' },
     terms: ['ケーキ', '菓子パン', 'ジュース', '清涼飲料', 'あんぱん', 'ドーナツ', 'アイス'],
     severity: 'caution',
-    message: '糖尿病では高GI・高糖質食品が食後血糖スパイクを招きます。量とタイミングに注意してください',
+    message: '糖尿病のある方は、糖質の多い食品の量とタイミングについて医師・薬剤師に確認してください',
   },
 ];
 
@@ -279,7 +280,7 @@ export function buildSafetyReport(
   const medRules  = getMedicationRules(medications);
   const mandatoryWarnings = [...new Set([
     ...condRules.flatMap(r => r.nutritionWarnings),
-    ...medRules.flatMap(r => r.foodInteractions.map(f => `[${r.displayName}] ${f}`)),
+    ...medRules.flatMap(r => r.foodNotes),
     ...(isMinor(profile.age) ? [MINOR_GROWTH_WARNING] : []),
   ])];
 
@@ -333,7 +334,8 @@ export function buildSafetyReport(
  *   1. contraindicated foods are removed (with a transparency note),
  *   2. caution foods are annotated with safetyNotes,
  *   3. adjustedMacros are clamped to condition caps,
- *   4. mandatory warnings are merged in (so they appear even if the LLM omits them).
+ *   4. mandatory warnings are merged in (so they appear even if the LLM omits them),
+ *   5. LLM warnings that assert a medical judgement are replaced by the notice.
  */
 export function filterRecommendation(
   raw: Recommendation,
@@ -350,7 +352,7 @@ export function filterRecommendation(
     if (!allowed) {
       const blocking = notes.find(n => n.severity === 'contraindicated');
       blockedMessages.push(
-        `AIが提案した「${food.name}」は${blocking?.ref ?? '健康状態'}との禁忌のため推薦から除外しました`,
+        `AIが提案した「${food.name}」は、${blocking?.ref ?? '健康状態'}との組み合わせを医師・薬剤師に確認していただくため、推薦から除外しました`,
       );
       continue;
     }
@@ -376,7 +378,8 @@ export function filterRecommendation(
   const warnings = [...new Set([
     ...report.mandatoryWarnings,
     ...blockedMessages,
-    ...(raw.warnings ?? []),
+    // LLM text is not ours to word: an assertive line is shown as the notice.
+    ...(raw.warnings ?? []).map(w => (ASSERTIVE_WORDING.test(w) ? MEDICAL_NOTICE_JA : w)),
   ])];
 
   return {

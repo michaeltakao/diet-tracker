@@ -59,7 +59,6 @@ export function checkRateLimit(
 // Per-route limits
 export const RATE_LIMITS = {
   'analyze-food':     { maxRequests: 10, windowMs:    60_000 },
-  'recommend':        { maxRequests: 10, windowMs:    60_000 },
   // product-lookup is an OFF proxy, not an LLM call — cheaper, so more generous.
   'product-lookup':   { maxRequests: 30, windowMs:    60_000 },
   'analyze-label':    { maxRequests: 10, windowMs:    60_000 },
@@ -74,7 +73,6 @@ export const RATE_LIMITS = {
  */
 export const DAILY_QUOTAS = {
   'analyze-food':    100,
-  'recommend':       100,
   'product-lookup':  300,
   'analyze-label':    50,
 } as const satisfies Record<keyof typeof RATE_LIMITS, number>;

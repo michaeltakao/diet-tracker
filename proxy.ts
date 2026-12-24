@@ -7,7 +7,8 @@
  * 2. Auth guard — redirect unauthenticated users to /login when Supabase is
  *    fully configured.
  *
- * There is no in-app consent gate (removed 2026-10-14, vault ADR-007): study
+ * The proxy does not check consent (vault ADR-007). In the study build the
+ * root layout stops users whose consent is not confirmed (lib/consent.ts);
  * consent is a signed paper form, and profiles.consented_at is set by the
  * researcher after checking the form. Signing in therefore does NOT imply
  * consent — analysis and research export filter on consented_at IS NOT NULL.

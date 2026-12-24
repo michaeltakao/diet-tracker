@@ -1,3 +1,5 @@
+import { MEDICAL_NOTICE_EN, MEDICAL_NOTICE_JA } from '@/lib/medical-notice';
+
 export type Lang = 'ja' | 'en';
 
 export const translations = {
@@ -207,6 +209,7 @@ export const translations = {
     mpAbs: '腹筋',
     // Workout page
     workoutSubtitle: '今日やった運動を記録します',
+    medicalNotice: MEDICAL_NOTICE_JA,
     // Meds page
     // Plan page
     musclePartLabel: '部位',
@@ -305,17 +308,17 @@ export const translations = {
     // Per-exercise strength rank (Liftoff-inspired, Phase 1)
     // Landing page (public, unauthenticated — app/page.tsx)
     landingHeroHeadline: 'トレーニングを計画し、成長を記録する',
-    landingHeroSubhead: '食事管理・体重記録もまとめてサポート。AIコーチが今日やることを教えてくれます。',
+    landingHeroSubhead: '食事・体重・運動をまとめて記録。登録した制限に合う食事と運動の候補を、理由つきで表示します。',
     landingHeroCta: '無料で始める',
     landingGuestCta: 'アカウントなしで試す →',
-    landingFeatureWorkoutTitle: 'AIワークアウト生成',
-    landingFeatureWorkoutBody: '目標・環境・経験に合わせて、今日のトレーニングメニューをAIが作成します',
-    landingFeatureRankTitle: 'ランク＆XPシステム',
-    landingFeatureRankBody: '記録を続けるとランクが上がる、ゲーム感覚の継続の仕組み',
+    landingFeatureWorkoutTitle: '運動メニュー',
+    landingFeatureWorkoutBody: 'よくやる種目をまとめて登録し、1タップで記録できます',
+    landingFeatureRankTitle: '週の目標',
+    landingFeatureRankBody: '今週の運動日数と、記録の連続日数がひと目でわかります',
     landingFeatureNutritionTitle: '食事・PFCトラッキング',
     landingFeatureNutritionBody: '写真から自動で栄養計算。カロリー・PFCバランスを毎日記録',
-    landingFeatureCoachingTitle: 'AIコーチング',
-    landingFeatureCoachingBody: '食事内容へのフィードバックや、代謝推定（TDEE）に基づくアドバイス',
+    landingFeatureCoachingTitle: '理由つきのおすすめ',
+    landingFeatureCoachingBody: '医師・薬剤師の指示で避けるものを登録すると、おすすめから外れます',
     // UX P0 (2026-11-26): state pages, undo, home redesign, slot logging
     errorTitle: '問題が発生しました',
     errorBody: '画面の表示中にエラーが起きました。記録したデータはこの端末に残っています。',
@@ -568,6 +571,7 @@ export const translations = {
     mpAbs: 'Abs',
     // Workout page
     workoutSubtitle: 'Log what you did today',
+    medicalNotice: MEDICAL_NOTICE_EN,
     // Meds page
     // Plan page
     musclePartLabel: 'Muscle',
@@ -666,17 +670,17 @@ export const translations = {
     // Per-exercise strength rank (Liftoff-inspired, Phase 1)
     // Landing page (public, unauthenticated — app/page.tsx)
     landingHeroHeadline: 'Plan your training, track your progress',
-    landingHeroSubhead: 'Diet and weight tracking come along for the ride. Your AI coach tells you what to do today.',
+    landingHeroSubhead: 'Log meals, weight and workouts in one place, with meal and exercise ideas that respect the limits you register.',
     landingHeroCta: 'Get started free',
     landingGuestCta: 'Try it without an account →',
-    landingFeatureWorkoutTitle: 'AI workout generator',
-    landingFeatureWorkoutBody: 'Get a training plan built for your goal, environment, and experience level',
-    landingFeatureRankTitle: 'Rank & XP system',
-    landingFeatureRankBody: 'A game-like progression system that rewards consistent logging',
+    landingFeatureWorkoutTitle: 'Workout menus',
+    landingFeatureWorkoutBody: 'Save your usual exercises and log them in one tap',
+    landingFeatureRankTitle: 'Weekly goal',
+    landingFeatureRankBody: 'See your workout days this week and your logging streak at a glance',
     landingFeatureNutritionTitle: 'Meal & macro tracking',
     landingFeatureNutritionBody: 'Snap a photo for automatic nutrition estimates — calories and PFC balance, tracked daily',
-    landingFeatureCoachingTitle: 'AI coaching',
-    landingFeatureCoachingBody: 'Feedback on your meals and advice based on your estimated metabolism (TDEE)',
+    landingFeatureCoachingTitle: 'Suggestions with a reason',
+    landingFeatureCoachingBody: 'Register what your doctor or pharmacist told you to avoid, and it is left out',
     // UX P0 (2026-11-26): state pages, undo, home redesign, slot logging
     errorTitle: 'Something went wrong',
     errorBody: 'An error occurred while showing this screen. Your logged data is still on this device.',

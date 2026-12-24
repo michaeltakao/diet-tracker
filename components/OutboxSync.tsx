@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { flush, reportHealth } from '@/lib/data/outbox';
+import { syncAccount } from '@/lib/data';
 
 /**
  * Drives the IndexedDB outbox (ADR-008 P0-6): replays queued food / weight /
@@ -12,12 +13,13 @@ import { flush, reportHealth } from '@/lib/data/outbox';
 export function OutboxSync() {
   useEffect(() => {
     let cancelled = false;
+    void syncAccount();
     void (async () => {
       await flush();
       if (!cancelled) await reportHealth();
     })();
 
-    const onOnline = () => { void flush(); };
+    const onOnline = () => { void flush(); void syncAccount(); };
     const onVisible = () => {
       if (document.visibilityState === 'visible') void flush();
     };

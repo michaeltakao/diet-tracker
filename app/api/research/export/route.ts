@@ -13,16 +13,15 @@
  * migration 026 — e.g. family-trial rows of a carried-over participant) are
  * exported too: the default analysis drops them (vault ADR-008), but the
  * sensitivity analysis needs them. The full JSON export therefore carries
- * `participants` (user_id, consented_at, study_start_at) so the day-0 rule
- * can be applied to the exported rows; day 0 = the Asia/Tokyo date of
- * study_start_at, as in docs/trial/cohort-queries.sql.
+ * `participants` (participant, day0) so the day-0 rule can be applied; day 0
+ * = the Asia/Tokyo date of study_start_at, as in cohort-queries.sql.
+ *
+ * Output is pseudonymised (lib/research-export.ts): user ids are replaced by
+ * participant codes and only allow-listed columns are included.
  *
  * Query params:
- *   user_id  — filter to a specific participant (optional; omit for all).
- *              A user without consented_at yields an empty export.
- *   table    — 'food_logs' | 'weight_logs' | 'workout_logs' | 'recommendation_feedback'
- *              | 'sus_responses' | 'beta_feedback'
- *              (optional; omit for full export as nested JSON)
+ *   participant — a participant code (optional; omit for all).
+ *   table    — one of EXPORT_TABLES (optional; omit for full nested JSON)
  *   format   — 'json' (default) | 'csv'
  *
  * Response: application/json or text/csv with Content-Disposition attachment.
@@ -34,35 +33,13 @@
 
 import { NextResponse } from 'next/server';
 import { getServerUser, createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { getParticipantCodes } from '@/lib/participant-codes';
+import { EXPORT_COLUMNS, EXPORT_TABLES, isExportTable, pseudonymise, toCsv, type ExportTable } from '@/lib/research-export';
+import { toJstDate } from '@/lib/format-date';
 import type { ResearcherAccessLogInsert } from '@/lib/database.types';
 
-type SupportedTable =
-  | 'food_logs' | 'weight_logs' | 'workout_logs' | 'recommendation_feedback'
-  | 'sus_responses' | 'beta_feedback';
-
-const SUPPORTED_TABLES: SupportedTable[] = [
-  'food_logs',
-  'weight_logs',
-  'workout_logs',
-  'recommendation_feedback',
-  'sus_responses',
-  'beta_feedback',
-];
-
-function toCsv(rows: Record<string, unknown>[]): string {
-  if (rows.length === 0) return '';
-  const headers = Object.keys(rows[0]);
-  const escape  = (v: unknown) => {
-    const s = v == null ? '' : String(v);
-    return s.includes(',') || s.includes('"') || s.includes('\n')
-      ? `"${s.replace(/"/g, '""')}"`
-      : s;
-  };
-  return [
-    headers.join(','),
-    ...rows.map(row => headers.map(h => escape(row[h])).join(',')),
-  ].join('\n');
-}
+/** PostgREST returns at most this many rows per request; more needs paging. */
+const PAGE = 1000;
 
 export async function GET(request: Request): Promise<NextResponse> {
   const user = await getServerUser();
@@ -83,117 +60,78 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const url       = new URL(request.url);
-  const userId    = url.searchParams.get('user_id') ?? undefined;
-  const tableName = url.searchParams.get('table') as SupportedTable | null;
-  const format    = url.searchParams.get('format') ?? 'json';
+  const params      = new URL(request.url).searchParams;
+  const participant = params.get('participant');
+  const table       = params.get('table');
+  const format      = params.get('format') ?? 'json';
 
-  // Validate table param
-  if (tableName && !SUPPORTED_TABLES.includes(tableName)) {
-    return NextResponse.json(
-      { error: `Invalid table. Choose one of: ${SUPPORTED_TABLES.join(', ')}` },
-      { status: 400 },
-    );
+  if (table !== null && !isExportTable(table)) {
+    return NextResponse.json({ error: `Invalid table. Choose one of: ${EXPORT_TABLES.join(', ')}` }, { status: 400 });
   }
 
   // Service client bypasses RLS for cross-user reads.
   const svc = await createServiceSupabase();
 
-  // IRB audit log
-  const logEntry: ResearcherAccessLogInsert = {
-    researcher_id:  user.id,
-    endpoint:       '/api/research/export',
-    filter_user_id: userId ?? null,
-    table_name:     tableName ?? null,
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (svc as any).from('researcher_access_log').insert(logEntry)
-    .then(({ error }: { error: unknown }) => {
-      // Fire-and-forget by design (the audit write must not block the
-      // researcher's response), but a silent failure would leave an IRB
-      // access log with an invisible hole. Surface it in server logs.
-      if (error) console.error('[RESEARCHER_ACCESS_LOG_ERROR]', '/api/research/export', error);
-    })
-    .catch((err: unknown) => console.error('[RESEARCHER_ACCESS_LOG_ERROR]', '/api/research/export', err));
+  try {
+    // Consent filter: the only users whose rows may leave this endpoint.
+    const { data: consented, error: consentErr } = await svc
+      .from('profiles')
+      .select('id, study_start_at')
+      .not('consented_at', 'is', null);
+    if (consentErr) throw consentErr;
 
-  // Consent filter: the only users whose rows may leave this endpoint.
-  // Sized for this study (tens of participants): the id list travels in the
-  // query string and the lookup is one unpaginated page (PostgREST max-rows).
-  // Move the join into SQL (an RPC) before using this with hundreds of users.
-  const { data: consented, error: consentErr } = await svc
-    .from('profiles')
-    .select('id, consented_at, study_start_at')
-    .not('consented_at', 'is', null);
-  if (consentErr) {
-    console.error('[RESEARCH_EXPORT_ERROR] consent lookup failed:', consentErr);
-    return NextResponse.json({ error: 'Export failed. Please try again.' }, { status: 500 });
-  }
-  type ConsentedRow = { id: string; consented_at: string | null; study_start_at: string | null };
-  const consentedRows = (consented ?? []) as ConsentedRow[];
-  const exportRows = userId ? consentedRows.filter((p) => p.id === userId) : consentedRows;
-  const exportIds = exportRows.map((p) => p.id);
+    const allCodes = await getParticipantCodes(svc, consented.map((p) => p.id));
+    const people = consented.filter((p) => participant === null || allCodes.get(p.id) === participant);
+    const codes = new Map(people.flatMap((p) => { const c = allCodes.get(p.id); return c ? [[p.id, c] as const] : []; }));
+    const ids = [...codes.keys()];
 
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    // IRB audit log. Awaited: data does not leave without a record of it.
+    const logEntry: ResearcherAccessLogInsert = {
+      researcher_id:  user.id,
+      endpoint:       '/api/research/export',
+      filter_user_id: participant !== null ? ids[0] ?? null : null,
+      table_name:     table,
+    };
+    const { error: auditErr } = await svc.from('researcher_access_log').insert(logEntry);
+    if (auditErr) throw auditErr;
 
-  // ── Single-table export ─────────────────────────────────────────────────────
-  if (tableName) {
-    const { data, error } = await svc.from(tableName).select('*').in('user_id', exportIds);
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    const fetchTable = async (name: ExportTable): Promise<Record<string, unknown>[]> => {
+      if (ids.length === 0) return [];
+      const rows: Record<string, unknown>[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await svc.from(name).select(`user_id, ${EXPORT_COLUMNS[name].join(', ')}`)
+          .in('user_id', ids).order('id').range(from, from + PAGE - 1);
+        if (error) throw error;
+        const page = (data ?? []) as unknown as Record<string, unknown>[];
+        rows.push(...page);
+        if (page.length < PAGE) break;
+      }
+      return pseudonymise(name, rows, codes);
+    };
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const attachment = (name: string) => ({ 'Content-Disposition': `attachment; filename="diet-tracker_${name}_${stamp}.${format === 'csv' && table ? 'csv' : 'json'}"` });
+
+    if (table !== null) {
+      const rows = await fetchTable(table);
+      if (format === 'csv') {
+        return new NextResponse(toCsv(rows), { headers: { 'Content-Type': 'text/csv; charset=utf-8', ...attachment(table) } });
+      }
+      return NextResponse.json(rows, { headers: attachment(table) });
     }
 
-    const rows = (data ?? []) as Record<string, unknown>[];
-
-    if (format === 'csv') {
-      return new NextResponse(toCsv(rows), {
-        headers: {
-          'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="diet-tracker_${tableName}_${timestamp}.csv"`,
-        },
-      });
-    }
-
-    return NextResponse.json(rows, {
-      headers: {
-        'Content-Disposition': `attachment; filename="diet-tracker_${tableName}_${timestamp}.json"`,
-      },
-    });
-  }
-
-  // ── Full multi-table export (JSON only) ─────────────────────────────────────
-  const buildQuery = (table: SupportedTable) =>
-    svc.from(table).select('*').in('user_id', exportIds);
-
-  const [food, weight, workout, feedback, sus, betaFeedback] = await Promise.all(
-    SUPPORTED_TABLES.map(buildQuery),
-  );
-
-  const failed = [food, weight, workout, feedback, sus, betaFeedback].find((r) => r.error);
-  if (failed?.error) {
+    const tables = await Promise.all(EXPORT_TABLES.map(async (name) => [name, await fetchTable(name)] as const));
+    return NextResponse.json({
+      exported_at: new Date().toISOString(),
+      participants: people.map((p) => ({
+        participant: codes.get(p.id),
+        day0: p.study_start_at ? toJstDate(Date.parse(p.study_start_at)) : null,
+      })),
+      ...Object.fromEntries(tables),
+    }, { headers: attachment('full_export') });
+  } catch (err) {
     // An empty array must mean "no rows", never "the query failed".
-    console.error('[RESEARCH_EXPORT_ERROR]', failed.error);
+    console.error('[RESEARCH_EXPORT_ERROR]', err);
     return NextResponse.json({ error: 'Export failed. Please try again.' }, { status: 500 });
   }
-
-  const payload = {
-    exported_at: new Date().toISOString(),
-    filter_user_id: userId ?? null,
-    participants: exportRows.map((p) => ({
-      user_id:        p.id,
-      consented_at:   p.consented_at,
-      study_start_at: p.study_start_at,
-    })),
-    food_logs:                (food.data         ?? []) as Record<string, unknown>[],
-    weight_logs:              (weight.data        ?? []) as Record<string, unknown>[],
-    workout_logs:             (workout.data       ?? []) as Record<string, unknown>[],
-    recommendation_feedback:  (feedback.data      ?? []) as Record<string, unknown>[],
-    sus_responses:            (sus.data           ?? []) as Record<string, unknown>[],
-    beta_feedback:            (betaFeedback.data  ?? []) as Record<string, unknown>[],
-  };
-
-  return NextResponse.json(payload, {
-    headers: {
-      'Content-Disposition': `attachment; filename="diet-tracker_full_export_${timestamp}.json"`,
-    },
-  });
 }

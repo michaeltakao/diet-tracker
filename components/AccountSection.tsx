@@ -7,6 +7,7 @@
  * Supabase absent: renders nothing.
  */
 
+import { clearOutbox } from '@/lib/data/outbox';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut, CheckCircle, Cloud, Brain, RefreshCw, Mail, X, Trash2 } from 'lucide-react';
@@ -18,7 +19,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 const BENEFITS = [
   { icon: Cloud,       text: '複数デバイスでデータ同期' },
-  { icon: Brain,       text: 'AI提案がDBの全履歴を参照して精度向上' },
+  { icon: Brain,       text: '登録した指示とメニューも引き継ぎ' },
   { icon: RefreshCw,   text: 'ブラウザ削除してもデータが消えない' },
 ];
 
@@ -46,6 +47,7 @@ export default function AccountSection({ cardCls }: { cardCls: string }) {
       // so a failed request never leaves the user with silently missing data.
       await deleteJson<{ deletedAt: string }>('/api/participant/self-delete');
       localStorage.clear();
+      await clearOutbox();
       try {
         await signOut(); // best effort — the auth user is already deleted
       } catch {}

@@ -4,10 +4,10 @@
  * APPI / GDPR data-erasure endpoint. Deletes all personal data for the
  * authenticated user. This is a permanent, irreversible operation.
  *
- * Deletion cascade (via FK ON DELETE CASCADE from public.profiles):
- *   food_logs, workout_logs, weight_logs, water_logs, badges,
- *   personal_records, checkins, training_programs, tdee_estimates,
- *   recommendation_feedback — all removed when profiles row is deleted.
+ * Every table in lib/user-tables.ts is removed by the ON DELETE CASCADE from
+ * public.profiles, except beta_feedback (SET NULL), which is deleted first.
+ *
+ * ?scope=data deletes the records only and keeps the account.
  *
  * The auth.users row is also deleted so the email address is purged.
  * After deletion the session is invalidated and the client must redirect
@@ -20,14 +20,45 @@
 
 import { NextResponse } from 'next/server';
 import { getServerUser, createServiceSupabase } from '@/lib/supabase-server';
+import { ERASABLE_TABLES, PROFILE_RESET } from '@/lib/user-tables';
 
-export async function DELETE(): Promise<NextResponse> {
+/** Delete every record but keep the account, the consent mark and the AI usage counter. */
+async function deleteRecords(userId: string): Promise<NextResponse> {
+  const svc = await createServiceSupabase();
+  for (const table of ERASABLE_TABLES) {
+    const { error } = await svc.from(table).delete().eq('user_id', userId);
+    if (error) {
+      // Not atomic: earlier tables are already empty. Deleting again is
+      // harmless, so the user can simply retry.
+      console.error(`[self-delete] ${table} delete failed:`, error);
+      return NextResponse.json({ error: '記録の削除が完了しませんでした。もう一度お試しください。' }, { status: 500 });
+    }
+  }
+  const { error } = await svc.from('profiles').update(PROFILE_RESET).eq('id', userId);
+  if (error) {
+    console.error('[self-delete] profile reset failed:', error);
+    return NextResponse.json({ error: '記録の削除が完了しませんでした。もう一度お試しください。' }, { status: 500 });
+  }
+  return NextResponse.json({ deletedAt: new Date().toISOString() });
+}
+
+export async function DELETE(request: Request): Promise<NextResponse> {
   const user = await getServerUser();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  if (new URL(request.url).searchParams.get('scope') === 'data') return deleteRecords(user.id);
+
   const svc = await createServiceSupabase();
+
+  // beta_feedback is ON DELETE SET NULL, not CASCADE: without this the text the
+  // user wrote would survive the account.
+  const { error: feedbackErr } = await svc.from('beta_feedback').delete().eq('user_id', user.id);
+  if (feedbackErr) {
+    console.error('[self-delete] beta_feedback delete failed:', feedbackErr);
+    return NextResponse.json({ error: feedbackErr.message }, { status: 500 });
+  }
 
   // Delete the profile row — all user data cascades.
   const { error: profileErr } = await svc

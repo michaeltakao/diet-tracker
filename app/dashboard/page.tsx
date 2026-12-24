@@ -25,6 +25,7 @@ import WaterTracker from '@/components/WaterTracker';
 import QuickWeightCard from '@/components/QuickWeightCard';
 import PushPermissionCard from '@/components/PushPermissionCard';
 import RecommendationCard from '@/components/RecommendationCard';
+import { WeeklyWorkoutCard } from '@/components/WeeklyWorkoutCard';
 import BottomNav from '@/components/BottomNav';
 import FeedbackButton from '@/components/FeedbackButton';
 import { Toast, useToast } from '@/components/ui/Toast';
@@ -295,6 +296,9 @@ export default function HomePage() {
           {/* ── 4. One-tap weight ────────────────────── */}
           <QuickWeightCard onSaved={reload} />
 
+          {/* ── Workout days vs the weekly goal ──────── */}
+          <WeeklyWorkoutCard mode="link" version={state} />
+
           {/* ── 5. Water (one row) ───────────────────── */}
           <div className="bg-card rounded-2xl shadow-card border border-line px-4 py-2 mb-3">
             <WaterTracker current={state.water} goal={state.goals?.water ?? 2000} onAdd={(ml) => void handleAddWater(ml)} />
@@ -303,7 +307,7 @@ export default function HomePage() {
       )}
 
       {/* ── 6. Safe recommendation (thesis artifact) ─ */}
-      <RecommendationCard />
+      <RecommendationCard onLogged={reload} />
 
       {/* ── Web Push opt-in (authed users, sticky dismissal) ── */}
       <PushPermissionCard />
