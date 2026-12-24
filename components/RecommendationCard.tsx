@@ -542,7 +542,7 @@ export default function RecommendationCard() {
           )}
 
           <p className="text-xs text-faint leading-relaxed">
-            ※ 本推薦は情報提供であり、医療上の判断は主治医・薬剤師にご相談ください。
+            ※ 本推薦は情報提供です。{t.medicalNotice}
           </p>
           <p className="text-xs text-faint text-right">
             生成: {new Date(rec.generatedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}

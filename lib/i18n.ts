@@ -1,3 +1,5 @@
+import { MEDICAL_NOTICE_EN, MEDICAL_NOTICE_JA } from '@/lib/medical-notice';
+
 export type Lang = 'ja' | 'en';
 
 export const translations = {
@@ -207,6 +209,7 @@ export const translations = {
     mpAbs: '腹筋',
     // Workout page
     workoutSubtitle: '今日やった運動を記録します',
+    medicalNotice: MEDICAL_NOTICE_JA,
     // Meds page
     // Plan page
     musclePartLabel: '部位',
@@ -568,6 +571,7 @@ export const translations = {
     mpAbs: 'Abs',
     // Workout page
     workoutSubtitle: 'Log what you did today',
+    medicalNotice: MEDICAL_NOTICE_EN,
     // Meds page
     // Plan page
     musclePartLabel: 'Muscle',

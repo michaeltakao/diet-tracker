@@ -1,14 +1,14 @@
 'use client';
 
 import { todayJst, nowJstTime, jstTimestamp } from '@/lib/format-date';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, PenLine, Clock, Zap, BookmarkPlus, Heart, ScanBarcode } from 'lucide-react';
 import { addFoodEntry, removeFoodEntry, getRecentFoods, getHealthProfile, getFavoriteFoods, getAllFoodEntries } from '@/lib/data';
 import { scaleFood, type ScalableFood } from '@/lib/food-scaling';
 import { FoodEntryForm, type FoodFormData } from '@/components/FoodEntryForm';
 import { MealTemplateSheet } from '@/components/MealTemplateSheet';
-import { FoodEntry, FoodSource, FavoriteFood, MealTemplate } from '@/lib/types';
+import { FoodEntry, FoodSource, FavoriteFood, MealTemplate, UserHealthProfile } from '@/lib/types';
 import PhotoUpload, { type LabelAnalysisResult } from '@/components/PhotoUpload';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 import type { NormalizedProduct } from '@/lib/off';
@@ -16,7 +16,9 @@ import BottomNav from '@/components/BottomNav';
 import { Toast, useToast } from '@/components/ui/Toast';
 import { setUndoHint } from '@/lib/undo-hint';
 import MedWarning from '@/components/MedWarning';
+import { MedicalNotice } from '@/components/MedicalNotice';
 import { getNutritionWarnings } from '@/lib/medication-rules';
+import { screenFood } from '@/lib/recommend-safety';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { partialMacroFields } from '@/lib/macros';
 import { repeatEntry, recentForSlot, isMealSlot, guessSlotForTime } from '@/lib/meal-slots';
@@ -75,6 +77,7 @@ export default function AddPage() {
   const [logTime, setLogTime]               = useState(getCurrentTime());
   const [recentFoods, setRecentFoods]       = useState<FoodEntry[]>([]);
   const [nutritionWarnings, setNutritionWarnings] = useState<string[]>([]);
+  const [healthProfile, setHealthProfile]   = useState<UserHealthProfile | null>(null);
   const [speedMode, setSpeedMode]           = useState(false);
   const [servings, setServings]             = useState(1);
   // Per-serving nutrition base: scaling always multiplies this, never the
@@ -106,6 +109,7 @@ export default function AddPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydration-safe client-only data load on mount
     setRecentFoods(getRecentFoods(6));
     const profile = getHealthProfile();
+    setHealthProfile(profile);
     setNutritionWarnings(getNutritionWarnings(profile.healthConditions, profile.medications ?? []));
     setSpeedMode(localStorage.getItem(SPEED_MODE_KEY) === 'true');
     setFavorites(getFavoriteFoods());
@@ -378,6 +382,14 @@ export default function AddPage() {
     snack:     t.snack,
   };
 
+  /** Warnings about the food being entered — always visible, never collapsed. */
+  const foodWarnings = useMemo(
+    () => (healthProfile && form.name.trim()
+      ? [...new Set(screenFood(form.name, healthProfile).notes.map((n) => n.message))]
+      : []),
+    [form.name, healthProfile],
+  );
+
   return (
     <div className="max-w-md lg:max-w-2xl mx-auto pb-28 lg:pb-8 px-4 lg:px-6 bg-[var(--background)] min-h-screen">
       {/* Quick-add / speed-mode success toast */}
@@ -389,6 +401,8 @@ export default function AddPage() {
           <MedWarning warnings={nutritionWarnings} type="food" collapseAfter={2} />
         </div>
       )}
+
+      <MedicalNotice className="pt-4" />
 
       {/* ── Header ──────────────────────────────── */}
       <div className="pt-4 pb-3 flex items-center justify-between">
@@ -648,6 +662,7 @@ export default function AddPage() {
           mealTypeLabels={mealTypeLabels}
           showConfirmHeading={tab === 'photo'}
           lowConfidence={source === 'ai' && (aiConfidence === 'low' || aiConfidence === 'medium')}
+          foodWarnings={foodWarnings}
           t={t}
           onUpdateField={updateField}
           onLogTimeChange={setLogTime}

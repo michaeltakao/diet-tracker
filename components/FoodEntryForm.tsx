@@ -39,6 +39,8 @@ interface FoodEntryFormProps {
    * the user's tap as before.
    */
   lowConfidence?: boolean;
+  /** Medication / condition notes about the typed food; shown in full, not dismissible. */
+  foodWarnings?: readonly string[];
   t: Translations;
   onUpdateField: (field: keyof FoodFormData, value: string) => void;
   onLogTimeChange: (value: string) => void;
@@ -54,6 +56,7 @@ export function FoodEntryForm({
   mealTypeLabels,
   showConfirmHeading,
   lowConfidence = false,
+  foodWarnings = [],
   t,
   onUpdateField,
   onLogTimeChange,
@@ -142,6 +145,18 @@ export function FoodEntryForm({
           `}
         />
         {errors.name && <p className="text-xs text-danger mt-1">{errors.name}</p>}
+        {/* The live region stays mounted so a warning is announced when it appears. */}
+        <div role="status" data-testid="food-warnings">
+          {foodWarnings.map((w) => (
+            <p
+              key={w}
+              className="flex items-start gap-2 rounded-xl p-3 mt-2 text-xs font-semibold leading-relaxed bg-amber-50 dark:bg-amber-900/20 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700"
+            >
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+              {w}
+            </p>
+          ))}
+        </div>
       </div>
 
       {/* Servings stepper */}

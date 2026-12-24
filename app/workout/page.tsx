@@ -19,6 +19,7 @@ import { getWorkoutWarnings } from '@/lib/medication-rules';
 import { EXERCISE_DB } from '@/lib/exercise-db';
 import type { MusclePart, WorkoutEntry } from '@/lib/types';
 import MedWarning from '@/components/MedWarning';
+import { MedicalNotice } from '@/components/MedicalNotice';
 import BottomNav from '@/components/BottomNav';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useWeightUnit, lbsToKg, formatWeight } from '@/lib/units';
@@ -119,9 +120,11 @@ export default function WorkoutPage() {
 
       {warnings.length > 0 && (
         <div className="mb-3">
-          <MedWarning warnings={warnings} type="workout" collapseAfter={2} />
+          <MedWarning warnings={warnings} type="workout" collapseAfter={warnings.length} />
         </div>
       )}
+
+      <MedicalNotice className="mb-3" />
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
