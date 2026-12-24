@@ -102,6 +102,6 @@ describe('standing notice', () => {
   it('is on the food, workout and recommendation screens', () => {
     expect(src('app/add/page.tsx')).toContain('<MedicalNotice');
     expect(src('app/workout/page.tsx')).toContain('<MedicalNotice');
-    expect(src('components/RecommendationCard.tsx')).toContain('{t.medicalNotice}');
+    expect(src('components/RecommendationCard.tsx')).toContain('<MedicalNotice');
   });
 });

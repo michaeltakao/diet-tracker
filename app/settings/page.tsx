@@ -10,10 +10,14 @@ import { isProteinCapped, ckdProteinCapG, CKD_PROTEIN_G_PER_KG } from '@/lib/med
 import { getTextScale, setTextScale, type TextScale } from '@/components/TextScaleInit';
 import {
   getStorageStats, exportDataAsJSON, exportDataAsCSV,
-  importFromFile, clearAllData, StorageStats,
+  importFromFile, StorageStats,
 } from '@/lib/export';
 import BottomNav from '@/components/BottomNav';
 import AccountSection from '@/components/AccountSection';
+import { InstructionSection } from '@/components/InstructionSection';
+import { useProfile } from '@/contexts/ProfileContext';
+import { deleteJson } from '@/lib/httpClient';
+import { clearDeviceData } from '@/lib/device-data';
 import FeedbackButton from '@/components/FeedbackButton';
 import PushSettingsRow from '@/components/PushSettingsRow';
 import { Button } from '@/components/ui/Button';
@@ -83,6 +87,8 @@ export default function SettingsPage() {
     water:      '2000',
     goalWeight: '',
   });
+  const { isAuthenticated } = useProfile();
+  const [clearing,     setClearing]     = useState(false);
   const [saved,        setSaved]        = useState(false);
   const [stats,        setStats]        = useState<StorageStats | null>(null);
   const [clearConfirm, setClearConfirm] = useState(false);
@@ -131,13 +137,23 @@ export default function SettingsPage() {
     e.target.value = '';
   };
 
-  const handleClear = () => {
+  const handleClear = async () => {
     if (!clearConfirm) { setClearConfirm(true); return; }
-    clearAllData();
-    refreshStats();
     setClearConfirm(false);
-    setImportMsg({ ok: true, text: 'データをすべて削除しました' });
-    setTimeout(() => setImportMsg(null), 3000);
+    setClearing(true);
+    try {
+      // Server first: this device is cleared only once the server confirmed.
+      if (isAuthenticated) await deleteJson<{ deletedAt: string }>('/api/participant/self-delete?scope=data');
+      await clearDeviceData();
+      refreshStats();
+      setHealthProfile(getHealthProfile());
+      setImportMsg({ ok: true, text: isAuthenticated ? 'サーバーとこの端末の記録をすべて削除しました（アカウントは残っています）' : 'この端末の記録をすべて削除しました' });
+    } catch {
+      setImportMsg({ ok: false, text: '削除に失敗しました。端末の記録は消していません。時間をおいてもう一度お試しください。' });
+    } finally {
+      setClearing(false);
+    }
+    setTimeout(() => setImportMsg(null), 6000);
   };
 
   const handleSave = () => {
@@ -341,6 +357,9 @@ export default function SettingsPage() {
             : 'アプリ全体の文字を大きく表示します。'}
         </p>
       </div>
+
+      {/* ── Instructions (saved at once) ─────── */}
+      <InstructionSection className="mb-3" />
 
       {/* ── Daily Goals ───────────────────────── */}
       <div className={`${cardCls} mb-3 space-y-4`}>
@@ -692,7 +711,7 @@ export default function SettingsPage() {
             </button>
           </div>
           <p className="text-[10px] text-faint mt-1.5">
-            AIコーチが服薬状況を考慮したアドバイスを行います
+            薬名はメモです。外部のAIには送りません。避ける食品は「医師・薬剤師の指示」に登録してください
           </p>
         </div>
 
@@ -867,7 +886,8 @@ export default function SettingsPage() {
 
         {/* Clear all data */}
         <button
-          onClick={handleClear}
+          onClick={() => void handleClear()}
+          disabled={clearing}
           onBlur={() => setClearConfirm(false)}
           className={`
             w-full flex items-center justify-center gap-2
@@ -880,7 +900,7 @@ export default function SettingsPage() {
           `}
         >
           <Trash2 size={14} />
-          {clearConfirm ? '本当に削除する？（もう一度タップで確定）' : 'すべてのデータを削除'}
+          {clearConfirm ? '本当に削除する？（もう一度タップで確定）' : clearing ? '削除しています…' : 'すべての記録を削除（アカウントは残す）'}
         </button>
       </div>
 

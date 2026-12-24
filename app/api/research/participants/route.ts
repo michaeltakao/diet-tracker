@@ -13,11 +13,12 @@
 
 import { NextResponse } from 'next/server';
 import { getServerUser, createServerSupabase, createServiceSupabase } from '@/lib/supabase-server';
+import { getParticipantCodes } from '@/lib/participant-codes';
 import type { ResearcherAccessLogInsert } from '@/lib/database.types';
 
 export interface ParticipantSummary {
-  id:                string;
-  display_name:      string | null;
+  /** Participant code; the account id and name never leave the server. */
+  participant:       string;
   consented_at:      string | null;
   /** Study day 0 (migration 026). NULL = not yet set → excluded from every cohort query. */
   study_start_at:    string | null;
@@ -71,7 +72,7 @@ export async function GET(): Promise<NextResponse> {
   // Fetch all consented participants
   const { data: profiles, error: pErr } = await svc
     .from('profiles')
-    .select('id, display_name, consented_at, study_start_at, study_cohort, role')
+    .select('id, consented_at, study_start_at, study_cohort, role')
     .eq('role', 'participant')
     .not('consented_at', 'is', null)
     .order('consented_at', { ascending: false });
@@ -85,6 +86,13 @@ export async function GET(): Promise<NextResponse> {
   }
 
   const userIds = profiles.map(p => p.id);
+  let codes: Map<string, string>;
+  try {
+    codes = await getParticipantCodes(svc, userIds);
+  } catch (err) {
+    console.error('[participants] codes failed:', err);
+    return NextResponse.json({ error: 'Could not load participants.' }, { status: 500 });
+  }
 
   // Parallel fetch engagement data (service client — cross-user reads)
   const [foodRes, weightRes, fbRes] = await Promise.all([
@@ -133,8 +141,7 @@ export async function GET(): Promise<NextResponse> {
     const food = foodByUser.get(p.id);
     const fb   = fbByUser.get(p.id) ?? { accept: 0, reject: 0, favorite: 0 };
     return {
-      id:               p.id,
-      display_name:     p.display_name,
+      participant:      codes.get(p.id) ?? '—',
       consented_at:     p.consented_at,
       study_start_at:   p.study_start_at,
       study_cohort:     p.study_cohort,

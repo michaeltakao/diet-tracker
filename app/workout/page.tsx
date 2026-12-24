@@ -6,7 +6,8 @@
  * The study's outcome is workout DAYS per week, so the page only has to make
  * "I trained today" cheap to record: exercise name (suggested from the
  * exercise DB + history), body part, and optional weight × reps × sets.
- * The program generator, AI coach, session-start check-in, rest timer, PR
+ * Menus and the weekly goal came back for the trial (2026-12); the program
+ * generator, AI coach, session-start check-in, rest timer, PR
  * badges, combos and per-exercise ranks were deleted; git history has them.
  *
  * Safety layer kept: medication / condition workout warnings (MedWarning).
@@ -14,13 +15,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dumbbell, Trash2 } from 'lucide-react';
-import { getAppData, addWorkoutEntry, removeWorkoutEntry, getHealthProfile } from '@/lib/data';
+import { getAppData, addWorkoutEntry, removeWorkoutEntry, getHealthProfile, getInstructions } from '@/lib/data';
 import { getWorkoutWarnings } from '@/lib/medication-rules';
 import { EXERCISE_DB } from '@/lib/exercise-db';
 import type { MusclePart, WorkoutEntry } from '@/lib/types';
 import MedWarning from '@/components/MedWarning';
 import { MedicalNotice } from '@/components/MedicalNotice';
 import BottomNav from '@/components/BottomNav';
+import { WeeklyWorkoutCard } from '@/components/WeeklyWorkoutCard';
+import { WorkoutMenus } from '@/components/WorkoutMenus';
+import { Toast, useToast } from '@/components/ui/Toast';
+import { instructionNotice, instructionsForText } from '@/lib/constraints';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useWeightUnit, lbsToKg, formatWeight } from '@/lib/units';
 import { todayJst } from '@/lib/format-date';
@@ -43,6 +48,7 @@ export default function WorkoutPage() {
   const [weight, setWeight]             = useState('');
   const [reps, setReps]                 = useState('');
   const [sets, setSets]                 = useState('');
+  const toast = useToast();
 
   const load = useCallback(() => {
     const data = getAppData();
@@ -62,7 +68,10 @@ export default function WorkoutPage() {
       .map((w) => w.name);
     // nameJa is the canonical logging name (lib/exercise-db.ts) in both languages.
     const db = EXERCISE_DB.map((e) => e.nameJa);
-    return Array.from(new Set([...recent, ...db])).slice(0, 80);
+    const instructions = getInstructions();
+    return Array.from(new Set([...recent, ...db]))
+      .filter((n) => instructionsForText(n, 'exercise', instructions).length === 0)
+      .slice(0, 80);
   }, [history]);
 
   /** Picking a known exercise fills its body part. */
@@ -104,6 +113,22 @@ export default function WorkoutPage() {
     load();
   };
 
+  /** Log a whole menu; one Undo removes exactly those entries. */
+  const logMenu = (entries: WorkoutEntry[], menuName: string) => {
+    for (const e of entries) void addWorkoutEntry(e);
+    load();
+    toast.show(`✓ ${t.loggedToast.replace('{name}', menuName)}`, {
+      label: t.undo,
+      onClick: () => {
+        for (const e of entries) void removeWorkoutEntry(e.id);
+        load();
+        toast.show(t.undoDone);
+      },
+    });
+  };
+
+  const nameNotices = name.trim() ? instructionsForText(name, 'exercise', getInstructions()).map(instructionNotice) : [];
+
   const handleDelete = (id: string) => { void removeWorkoutEntry(id); load(); };
 
   const partLabel = (id: MusclePart) =>
@@ -111,6 +136,7 @@ export default function WorkoutPage() {
 
   return (
     <main className="min-h-screen bg-[var(--background)] pb-28 lg:pb-8 max-w-md lg:max-w-2xl mx-auto px-4 lg:px-6">
+      <Toast message={toast.message} action={toast.action} variant="neutral" />
       <div className="pt-6 pb-4">
         <h1 className="text-2xl font-black text-fg tracking-tight flex items-center gap-2">
           <Dumbbell className="w-6 h-6 text-brand" aria-hidden="true" /> {t.workoutLog}
@@ -125,6 +151,9 @@ export default function WorkoutPage() {
       )}
 
       <MedicalNotice className="mb-3" />
+
+      <WeeklyWorkoutCard mode="edit" version={todayEntries} />
+      <WorkoutMenus todayEntries={todayEntries} onLog={logMenu} />
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
@@ -144,6 +173,9 @@ export default function WorkoutPage() {
           <datalist id="workout-suggestions">
             {suggestions.map((s) => <option key={s} value={s} />)}
           </datalist>
+          <div role="status" data-testid="exercise-notices">
+            {nameNotices.map((n) => <p key={n} className="text-xs text-warning leading-relaxed mt-1.5">{n}</p>)}
+          </div>
         </div>
 
         <div>
@@ -204,6 +236,7 @@ export default function WorkoutPage() {
                 <p className="text-xs text-faint tabular-nums">
                   {w.musclePart ? partLabel(w.musclePart) : ''}
                   {w.weight ? ` · ${formatWeight(w.weight, unit)}` : ''}
+                  {w.duration ? ` ${w.duration}${lang === 'en' ? ' min' : '分'}` : ''}
                   {w.reps ? ` × ${w.reps}` : ''}
                   {w.sets ? ` × ${w.sets}${lang === 'en' ? ' sets' : 'セット'}` : ''}
                 </p>

@@ -7,6 +7,7 @@
  * Supabase absent: renders nothing.
  */
 
+import { clearOutbox } from '@/lib/data/outbox';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut, CheckCircle, Cloud, Brain, RefreshCw, Mail, X, Trash2 } from 'lucide-react';
@@ -46,6 +47,7 @@ export default function AccountSection({ cardCls }: { cardCls: string }) {
       // so a failed request never leaves the user with silently missing data.
       await deleteJson<{ deletedAt: string }>('/api/participant/self-delete');
       localStorage.clear();
+      await clearOutbox();
       try {
         await signOut(); // best effort — the auth user is already deleted
       } catch {}

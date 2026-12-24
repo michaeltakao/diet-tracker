@@ -488,6 +488,205 @@ export type Database = {
           },
         ]
       }
+      participant_codes: {
+        Row: {
+          code: string
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participant_codes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rec_events: {
+        Row: {
+          adopted_at: string | null
+          batch_id: string
+          build_sha: string | null
+          created_at: string
+          excluded_count: number
+          executed_at: string | null
+          id: string
+          is_alternative: boolean
+          item_id: string
+          item_name: string
+          item_type: string
+          logged_date: string
+          position: number
+          rec_version: string
+          rejected_at: string | null
+          shown_at: string
+          slot: string
+          study_build: boolean | null
+          user_id: string
+        }
+        Insert: {
+          adopted_at?: string | null
+          batch_id: string
+          build_sha?: string | null
+          created_at?: string
+          excluded_count?: number
+          executed_at?: string | null
+          id: string
+          is_alternative?: boolean
+          item_id: string
+          item_name: string
+          item_type: string
+          logged_date: string
+          position: number
+          rec_version: string
+          rejected_at?: string | null
+          shown_at: string
+          slot: string
+          study_build?: boolean | null
+          user_id: string
+        }
+        Update: {
+          adopted_at?: string | null
+          batch_id?: string
+          build_sha?: string | null
+          created_at?: string
+          excluded_count?: number
+          executed_at?: string | null
+          id?: string
+          is_alternative?: boolean
+          item_id?: string
+          item_name?: string
+          item_type?: string
+          logged_date?: string
+          position?: number
+          rec_version?: string
+          rejected_at?: string | null
+          shown_at?: string
+          slot?: string
+          study_build?: boolean | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rec_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_instructions: {
+        Row: {
+          created_at: string
+          id: string
+          instructed_by: string
+          item_ids: string[]
+          kind: string
+          target: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          instructed_by: string
+          item_ids?: string[]
+          kind: string
+          target: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          instructed_by?: string
+          item_ids?: string[]
+          kind?: string
+          target?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_instructions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workout_goals: {
+        Row: {
+          created_at: string
+          days_per_week: number
+          id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          days_per_week: number
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          days_per_week?: number
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_goals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workout_menus: {
+        Row: {
+          created_at: string
+          id: string
+          items: Json
+          name: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          items?: Json
+          name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          items?: Json
+          name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_menus_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       personal_records: {
         Row: {
           achieved_at: string

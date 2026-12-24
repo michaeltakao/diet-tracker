@@ -8,6 +8,10 @@
 
 import { todayJst } from '@/lib/format-date';
 import { AppData } from './types';
+import type { UserInstruction } from './constraints';
+import { instructionList } from './data/instructions';
+import type { SyncedList } from './data/synced-list';
+import { menuList, weeklyGoalList, type WeeklyGoal, type WorkoutMenu } from './data/workout-plan';
 import { getAppData, readLegacyKeys, saveAppData } from './storage';
 
 const STORAGE_KEY = 'diet-tracker-v1';
@@ -16,6 +20,8 @@ export interface ExportPayload {
   version: string;           // schema version
   exportedAt: string;        // ISO timestamp
   data: AppData;
+  /** Registered instructions, workout menus and weekly goals (since 2026-12). */
+  lists?: { instructions?: UserInstruction[]; menus?: WorkoutMenu[]; goals?: WeeklyGoal[] };
 }
 
 // ── Storage stats ────────────────────────────────────────────
@@ -63,6 +69,7 @@ export function exportDataAsJSON(): void {
     exportedAt: new Date().toISOString(),
     // Legacy keys (records of features deleted in ADR-011) stay in the backup.
     data: { ...readLegacyKeys(), ...getAppData() },
+    lists: { instructions: instructionList.list(), menus: menuList.list(), goals: weeklyGoalList.list() },
   };
 
   const json = JSON.stringify(payload, null, 2);
@@ -122,6 +129,13 @@ export type ImportResult =
   | { success: true;  stats: StorageStats }
   | { success: false; error: string };
 
+/** Add the backup's items this device does not have; malformed ones are skipped. */
+function restoreList<T extends { id: string }>(list: SyncedList<T>, incoming: T[] | undefined, valid: (item: T) => boolean): void {
+  if (!Array.isArray(incoming)) return;
+  const have = new Set(list.list().map((i) => i.id));
+  for (const item of incoming) if (item && typeof item.id === 'string' && !have.has(item.id) && valid(item)) list.add(item);
+}
+
 export async function importFromFile(file: File): Promise<ImportResult> {
   if (typeof window === 'undefined') return { success: false, error: 'Not in browser' };
 
@@ -176,6 +190,9 @@ export async function importFromFile(file: File): Promise<ImportResult> {
     };
 
     saveAppData(merged);
+    restoreList(instructionList, parsed.lists?.instructions, (i) => typeof i.target === 'string' && Array.isArray(i.itemIds));
+    restoreList(menuList, parsed.lists?.menus, (m) => typeof m.name === 'string' && Array.isArray(m.items));
+    restoreList(weeklyGoalList, parsed.lists?.goals, (g) => Number.isInteger(g.daysPerWeek));
     return { success: true, stats: getStorageStats() };
   } catch (err) {
     return {
@@ -183,11 +200,4 @@ export async function importFromFile(file: File): Promise<ImportResult> {
       error: err instanceof Error ? err.message : 'Unknown import error',
     };
   }
-}
-
-// ── Clear all data ───────────────────────────────────────────
-
-export function clearAllData(): void {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(STORAGE_KEY);
 }

@@ -148,7 +148,7 @@ export default function ResearchPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-line">
-                      {['表示名', 'コホート', '登録日', '0日目', '最終ログ', '食事', '体重', '採用/拒否', '状態'].map(h => (
+                      {['参加者番号', 'コホート', '登録日', '0日目', '最終ログ', '食事', '体重', '採用/拒否', '状態'].map(h => (
                         <th key={h} className="px-3 py-2 text-left text-[10px] font-black text-faint uppercase tracking-wide whitespace-nowrap">
                           {h}
                         </th>
@@ -160,9 +160,9 @@ export default function ResearchPage() {
                       const status = statusBadge(p.last_food_log);
                       const fbTotal = p.accept_count + p.reject_count;
                       return (
-                        <tr key={p.id} className="hover:bg-surface-2 transition-colors">
+                        <tr key={p.participant} className="hover:bg-surface-2 transition-colors">
                           <td className="px-3 py-2 font-medium text-fg truncate max-w-[120px]">
-                            {p.display_name ?? '(名前なし)'}
+                            {p.participant}
                           </td>
                           <td className="px-3 py-2 text-faint">{p.study_cohort ?? '—'}</td>
                           <td className="px-3 py-2 text-faint whitespace-nowrap">{fmt(p.consented_at)}</td>
@@ -207,7 +207,9 @@ export default function ResearchPage() {
                 { table: 'food_logs',                label: '食事ログ' },
                 { table: 'weight_logs',              label: '体重ログ' },
                 { table: 'workout_logs',             label: '運動ログ' },
-                { table: 'recommendation_feedback',  label: '推薦フィードバック' },
+                { table: 'workout_goals',            label: '週の運動目標' },
+                { table: 'rec_events',               label: '推薦の表示・採用・実行' },
+                { table: 'sus_responses',            label: 'SUS' },
               ].map(({ table, label }) => (
                 <a
                   key={table}

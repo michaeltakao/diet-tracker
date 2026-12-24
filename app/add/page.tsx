@@ -4,7 +4,7 @@ import { todayJst, nowJstTime, jstTimestamp } from '@/lib/format-date';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, PenLine, Clock, Zap, BookmarkPlus, Heart, ScanBarcode } from 'lucide-react';
-import { addFoodEntry, removeFoodEntry, getRecentFoods, getHealthProfile, getFavoriteFoods, getAllFoodEntries } from '@/lib/data';
+import { addFoodEntry, removeFoodEntry, getRecentFoods, getHealthProfile, getFavoriteFoods, getAllFoodEntries, getInstructions } from '@/lib/data';
 import { scaleFood, type ScalableFood } from '@/lib/food-scaling';
 import { FoodEntryForm, type FoodFormData } from '@/components/FoodEntryForm';
 import { MealTemplateSheet } from '@/components/MealTemplateSheet';
@@ -19,6 +19,7 @@ import MedWarning from '@/components/MedWarning';
 import { MedicalNotice } from '@/components/MedicalNotice';
 import { getNutritionWarnings } from '@/lib/medication-rules';
 import { screenFood } from '@/lib/recommend-safety';
+import { instructionNotice, instructionsForText } from '@/lib/constraints';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { partialMacroFields } from '@/lib/macros';
 import { repeatEntry, recentForSlot, isMealSlot, guessSlotForTime } from '@/lib/meal-slots';
@@ -385,7 +386,10 @@ export default function AddPage() {
   /** Warnings about the food being entered — always visible, never collapsed. */
   const foodWarnings = useMemo(
     () => (healthProfile && form.name.trim()
-      ? [...new Set(screenFood(form.name, healthProfile).notes.map((n) => n.message))]
+      ? [...new Set([
+          ...instructionsForText(form.name, 'food', getInstructions()).map(instructionNotice),
+          ...screenFood(form.name, healthProfile).notes.map((n) => n.message),
+        ])]
       : []),
     [form.name, healthProfile],
   );
